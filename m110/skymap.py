@@ -143,7 +143,7 @@ def build_config(
     embedded in the SVG; it comes back on the marker so the UI can show the photo
     when one is clicked.
     """
-    library = catalog.load_library()
+    library = catalog.library_or_empty()
     reference = catalog.load_reference()
     coords = catalog.load_coords()
     by_slug = goals.scoped_totals(derived.totals_by_slug(), scope)
@@ -239,7 +239,7 @@ def render(
     if skipped:
         # Name them the way the user sees them in the Library — a slug is an
         # internal key, and "markarians-chain" in a message is a leak, not a label.
-        library = catalog.load_library()
+        library = catalog.library_or_empty()
         names = sorted(str(library.get(s, {}).get("id") or s) for s in skipped)
         shown = ", ".join(names[:8]) + (" …" if len(names) > 8 else "")
         warnings.append(

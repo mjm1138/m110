@@ -153,13 +153,63 @@ class ErrorReportDialog(QDialog):
 class _Dispatcher(QObject):
     """Marshals a crash report from any thread onto the GUI thread (queued)."""
     show_requested = Signal(str)
+    notice_requested = Signal(str, str)      # message, file path (or "")
 
     def __init__(self):
         super().__init__()
         self.show_requested.connect(self._show, Qt.QueuedConnection)
+        self.notice_requested.connect(show_store_error, Qt.QueuedConnection)
 
     def _show(self, report: str):
         _show_crash_dialog(report)
+
+
+# A store file M110 refused to read or rewrite (settings.json, a TOML store,
+# library.toml) isn't a crash: the message already names the file and the fix.
+# Shown as a plain warning, once per distinct message per session, so a refused
+# save on every splitter move can't stack dialogs (R-X-5 / R-UI-SHELL-5).
+_told_store_errors: set[str] = set()
+
+
+def is_store_file_error(exc: BaseException) -> bool:
+    from m110 import catalog, config, tomlstr
+    return isinstance(exc, (catalog.LibraryParseError, config.SettingsUnreadable,
+                            tomlstr.StoreFileUnreadable))
+
+
+def store_file_path(exc: BaseException):
+    """The file a store-file error is about, for the notice's Reveal button."""
+    from m110 import catalog
+    if isinstance(exc, catalog.LibraryParseError):
+        return config.LIBRARY_TOML
+    return getattr(exc, "path", None)
+
+
+def store_error_box(message: str, path=None, *,
+                    title: str = "M110 couldn't save that"):
+    """The warning for a refused store file, with a Reveal button when the file
+    is there to show (it's in hidden ``~/.m110`` for settings.json). Returns
+    ``(box, reveal_button_or_None)``; `show_store_error` runs it."""
+    from pathlib import Path
+    from PySide6.QtWidgets import QMessageBox
+    from m110.ui import widgets
+    box = QMessageBox(QApplication.activeWindow())
+    box.setIcon(QMessageBox.Warning)
+    box.setWindowTitle(title)
+    box.setText(message)
+    reveal = None
+    if path and Path(path).exists():
+        reveal = box.addButton(widgets.reveal_label(), QMessageBox.ActionRole)
+        reveal.clicked.connect(lambda: widgets.reveal_in_manager(path))
+    box.addButton(QMessageBox.Ok)
+    return box, reveal
+
+
+def show_store_error(message: str, path=None, *,
+                     title: str = "M110 couldn't save that") -> None:
+    box, _reveal = store_error_box(message, path or None, title=title)
+    box.exec()
+    box.deleteLater()
 
 
 def _show_crash_dialog(report: str):
@@ -181,6 +231,14 @@ def handle_exception(exctype, value, tb, *, thread_name: str | None = None) -> s
     if issubclass(exctype, KeyboardInterrupt):
         sys.__excepthook__(exctype, value, tb)
         return None
+    if is_store_file_error(value):
+        msg = str(value)
+        _log.warning("Refused: %s", msg)
+        if _dispatcher is not None and msg not in _told_store_errors:
+            _told_store_errors.add(msg)
+            path = store_file_path(value)
+            _dispatcher.notice_requested.emit(msg, str(path or ""))  # queued: never mid-handler
+        return msg
     where = f" (thread {thread_name})" if thread_name else ""
     _log.critical("Uncaught exception%s", where, exc_info=(exctype, value, tb))
     report = build_report((exctype, value, tb))

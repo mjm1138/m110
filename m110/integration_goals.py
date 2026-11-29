@@ -39,7 +39,7 @@ SOURCE_USER, SOURCE_DEFAULT = "user", "default"
 
 # ── storage ──────────────────────────────────────────────────────────────────
 
-class GoalsFileUnreadable(ValueError):
+class GoalsFileUnreadable(tomlstr.StoreFileUnreadable):
     """`integration_goals.toml` exists but couldn't be read or parsed, so it must
     not be rewritten (that would drop every goal in it). The message is
     user-facing."""
@@ -67,7 +67,8 @@ def _load_for_write() -> dict[str, dict[str, dict]]:
     except (OSError, tomllib.TOMLDecodeError) as exc:
         raise GoalsFileUnreadable(
             f"Couldn't read the integration goals file ({path}): {exc}. "
-            "Nothing was changed; fix or remove the file and try again.") from exc
+            "Nothing was changed; fix or remove the file and try again.",
+            path) from exc
     out: dict[str, dict[str, dict]] = {}
     table = data.get("goals", {})
     if not isinstance(table, dict):

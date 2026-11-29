@@ -79,3 +79,70 @@ def test_crash_dialog_constructs_and_copies(qapp):
         assert {"Copy report", "Report a problem…", "Continue", "Quit M110"} <= labels
     finally:
         dlg.deleteLater()
+
+
+def test_a_store_file_error_is_a_warning_once_not_a_crash(qapp, monkeypatch):
+    """R-UI-SHELL-5: a refused save (e.g. settings.json unreadable on every
+    splitter move) shows one plain warning, never the crash dialog."""
+    from m110 import config
+    shown, crashed = [], []
+    monkeypatch.setattr(error_report, "_dispatcher", error_report._Dispatcher())
+    monkeypatch.setattr(error_report, "_told_store_errors", set())
+    monkeypatch.setattr(error_report, "show_store_error", shown.append)
+    monkeypatch.setattr(error_report, "_show_crash_dialog", crashed.append)
+    # the queued connection was bound at construction; rebind to the patch
+    error_report._dispatcher.notice_requested.disconnect()
+    error_report._dispatcher.notice_requested.connect(lambda m, p: shown.append((m, p)))
+    for _ in range(3):
+        try:
+            raise config.SettingsUnreadable("Couldn't read M110's settings file (x)",
+                                            "/x/settings.json")
+        except config.SettingsUnreadable:
+            error_report.handle_exception(*sys.exc_info())
+    qapp.processEvents()
+    assert shown == [("Couldn't read M110's settings file (x)", "/x/settings.json")]
+    assert crashed == []
+
+
+def test_the_store_notice_reveals_the_file_it_names(qapp, tmp_path, monkeypatch):
+    """settings.json lives in hidden ~/.m110: the warning that says to fix it
+    offers to show it, and only when there's a file to show."""
+    from m110.ui import widgets
+    revealed = []
+    monkeypatch.setattr(widgets, "reveal_in_manager", revealed.append)
+    f = tmp_path / "settings.json"
+    f.write_text("{", encoding="utf-8")
+    box, reveal = error_report.store_error_box("Couldn't read it", f)
+    try:
+        assert reveal is not None and reveal.text() == widgets.reveal_label()
+        reveal.click()
+        assert revealed == [f]
+    finally:
+        box.deleteLater()
+    for path in (None, tmp_path / "gone.toml"):
+        box, reveal = error_report.store_error_box("Couldn't read it", path)
+        assert reveal is None
+        box.deleteLater()
+
+
+@pytest.mark.parametrize("make", ["settings", "store", "library"])
+def test_every_store_file_error_knows_its_file(make, tmp_path, monkeypatch):
+    from m110 import catalog, config, tomlstr
+    if make == "settings":
+        f = tmp_path / "settings.json"
+        f.write_text("{", encoding="utf-8")
+        monkeypatch.setattr(config, "SETTINGS_FILE", f)
+        with pytest.raises(config.SettingsUnreadable) as e:
+            config.save_setting("x", 1)
+    elif make == "store":
+        f = tmp_path / "pins.toml"
+        f.write_text("[pins\n", encoding="utf-8")
+        with pytest.raises(tomlstr.StoreFileUnreadable) as e:
+            tomlstr.check_rewritable(f)
+    else:
+        f = tmp_path / "library.toml"
+        f.write_text("[catalog\n", encoding="utf-8")
+        monkeypatch.setattr(config, "LIBRARY_TOML", f)
+        with pytest.raises(catalog.LibraryParseError) as e:
+            catalog.load_library()
+    assert error_report.store_file_path(e.value) == f

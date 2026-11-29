@@ -171,17 +171,28 @@ def propose_weights(rationale: str, strategy: str | None = None,
 def propose_pins(rationale: str, pin: list | None = None,
                  deprioritize: list | None = None, clear: list | None = None) -> dict:
     require_store()
+    from m110 import catalog
+
     pin = [s.strip().lower() for s in (pin or [])]
     deprioritize = [s.strip().lower() for s in (deprioritize or [])]
     clear = [s.strip().lower() for s in (clear or [])]
     if not (pin or deprioritize or clear):
         raise ToolError("Propose at least one of: pin, deprioritize, clear.")
+    # Only objects that exist (the Library, or the reference that uncaptured goal
+    # members come from), so a slug the model invented — or one carrying a
+    # newline — is never staged (R-X-9). Clearing may also name any existing pin.
+    current = pins.load()
+    known = set(catalog.load_library()) | set(catalog.load_reference())
+    unknown = sorted({s for s in pin + deprioritize if s not in known}
+                     | {s for s in clear if s not in known and s not in current})
+    if unknown:
+        raise ToolError(f"No object {', '.join(map(repr, unknown))} in this library. "
+                        "Use list_objects to search.")
 
     both = set(pin) & set(deprioritize)
     if both:
         raise ToolError(f"Cannot both pin and deprioritize: {', '.join(sorted(both))}")
 
-    current = pins.load()
     proposed = {**current}
     for slug in clear:
         proposed.pop(slug, None)

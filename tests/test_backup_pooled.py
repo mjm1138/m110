@@ -532,3 +532,100 @@ def test_restore_skips_existing_unless_told_otherwise(tmp_path, monkeypatch):
     assert rel in prev["overwrites"]
     assert backup.restore(snap.path, [rel], root)["skipped"] == 1
     assert backup.restore(snap.path, [rel], root, overwrite=True)["written"] == 1
+
+
+# ── R-BACKUP-PUBLISH-6: unreadable is not absent ────────────────────────────
+
+def _one_pooled_snapshot(tmp_path, monkeypatch):
+    root = seed_root(tmp_path, monkeypatch)
+    slug, tid = seed_capture(root)
+    objects.write_journal(slug, "# notes\nkeep.\n")
+    dest = tmp_path / "backups"
+    _use_pooled()
+    _snap(dest)
+    return dest, backup.list_snapshots(dest)[0]
+
+
+def _failing_reads(monkeypatch, match, exc=None):
+    """Make LocalBackend reads of keys containing `match` fail like a dropped share."""
+    from m110.backup.backends import LocalBackend
+    real_bytes, real_file = LocalBackend.get_bytes, LocalBackend.get_file
+
+    def get_bytes(self, key):
+        if match in key:
+            raise exc or OSError("Host is down")
+        return real_bytes(self, key)
+
+    def get_file(self, key, dst):
+        if match in key:
+            raise exc or OSError("Host is down")
+        return real_file(self, key, dst)
+    monkeypatch.setattr(LocalBackend, "get_bytes", get_bytes)
+    monkeypatch.setattr(LocalBackend, "get_file", get_file)
+
+
+def test_verify_reports_an_unreadable_manifest_as_unreadable(tmp_path, monkeypatch):
+    dest, snap = _one_pooled_snapshot(tmp_path, monkeypatch)
+    _failing_reads(monkeypatch, snap.path.name)
+    with pytest.raises(backup.BackupDestinationError, match="Host is down"):
+        backup.verify(snap.path)
+
+
+def test_verify_still_says_no_manifest_when_there_is_none(tmp_path, monkeypatch):
+    dest, snap = _one_pooled_snapshot(tmp_path, monkeypatch)
+    snap.path.unlink()
+    with pytest.raises(backup.BackupError, match="No manifest"):
+        backup.verify(snap.path)
+
+
+def test_a_deep_verify_does_not_call_an_unreadable_object_missing(tmp_path, monkeypatch):
+    dest, snap = _one_pooled_snapshot(tmp_path, monkeypatch)
+    _failing_reads(monkeypatch, "objects/")
+    with pytest.raises(backup.BackupDestinationError, match="Host is down"):
+        backup.verify(snap.path, deep=True)
+
+
+def test_restore_of_an_unreadable_manifest_fails(tmp_path, monkeypatch):
+    """It used to return {written: 0, skipped: 0, total: 0} — a normal success."""
+    dest, snap = _one_pooled_snapshot(tmp_path, monkeypatch)
+    rels = list(backup.snapshot_files(snap.path))
+    _failing_reads(monkeypatch, snap.path.name)
+    with pytest.raises(backup.BackupDestinationError):
+        backup.restore(snap.path, rels, tmp_path / "out")
+
+
+def test_restore_aborts_on_an_unreadable_object(tmp_path, monkeypatch):
+    dest, snap = _one_pooled_snapshot(tmp_path, monkeypatch)
+    rels = list(backup.snapshot_files(snap.path))
+    _failing_reads(monkeypatch, "objects/")
+    with pytest.raises(backup.BackupDestinationError, match="Host is down"):
+        backup.restore(snap.path, rels, tmp_path / "out")
+
+
+def test_restore_counts_a_missing_object_apart_from_an_existing_file(tmp_path, monkeypatch):
+    dest, snap = _one_pooled_snapshot(tmp_path, monkeypatch)
+    files = backup.snapshot_files(snap.path)
+    rel, meta = sorted(files.items())[0]
+    for p in (_store_root(dest) / "objects").rglob(meta["sha256"]):
+        os.chmod(p, 0o644)
+        p.unlink()
+    res = backup.restore(snap.path, list(files), tmp_path / "out")
+    assert res["skipped"] == 0
+    assert rel in res["missing"]
+    assert res["written"] == len(files) - len(res["missing"])
+
+
+def test_an_unreadable_state_cache_is_not_rebuilt_from_nothing(tmp_path, monkeypatch):
+    """state.json is a cache, but a transient read failure must not make the next
+    backup replace it with only the newest snapshot (dropping last_gc and every
+    other snapshot's summary)."""
+    dest, snap = _one_pooled_snapshot(tmp_path, monkeypatch)
+    state_path = _store_root(dest) / pooled.STATE_KEY
+    state = json.loads(state_path.read_text())
+    state["last_gc"] = "2026-11-01T03:00:00"
+    state_path.write_text(json.dumps(state))
+    before = state_path.read_bytes()
+    _failing_reads(monkeypatch, pooled.STATE_KEY)
+    _snap(dest)                                     # the backup itself succeeds
+    assert state_path.read_bytes() == before
+    assert len(backup.list_snapshots(dest)) == 2    # listed from the manifests

@@ -168,20 +168,24 @@ def load_slot(slot: str) -> SlotSettings:
 
 def save_slot(slot: str, settings: SlotSettings) -> None:
     """Persist one slot, writing the other as currently loaded — which is also
-    what migrates a legacy settings file to the new shape on its first save."""
-    slots = load_slots()
-    slots[slot] = _clean(slot, asdict(settings))
-    config.save_setting(SETTING_DESTINATIONS,
-                        {name: asdict(s) for name, s in slots.items()})
+    what migrates a legacy settings file to the new shape on its first save.
+    Holds `config.SETTINGS_LOCK` so the other slot isn't read stale."""
+    with config.SETTINGS_LOCK:
+        slots = load_slots()
+        slots[slot] = _clean(slot, asdict(settings))
+        config.save_setting(SETTING_DESTINATIONS,
+                            {name: asdict(s) for name, s in slots.items()})
 
 
 def update_slot(slot: str, **changes) -> SlotSettings:
     """Change only the named fields of one slot (read-modify-write), so a writer
     that owns some fields — the dialog, a finished run stamping its time — never
-    clobbers the rest."""
-    s = replace(load_slot(slot), **changes)
-    save_slot(slot, s)
-    return load_slot(slot)
+    clobbers the rest. The read and the write happen under
+    `config.SETTINGS_LOCK`, so two threads updating different fields both land."""
+    with config.SETTINGS_LOCK:
+        s = replace(load_slot(slot), **changes)
+        save_slot(slot, s)
+        return load_slot(slot)
 
 
 def configured_slots() -> list[str]:

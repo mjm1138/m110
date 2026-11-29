@@ -110,6 +110,37 @@ def test_update_slot_changes_only_the_named_fields_of_one_slot(root):
     assert backup.load_slot(CLOUD).destination == "s3://b/c"
 
 
+def test_concurrent_slot_updates_from_two_threads_both_land(root):
+    """R-X-1: the backup worker stamps last_backup_at while the GUI saves the
+    other slot's fields; neither read-modify-write may drop the other's change."""
+    import sys
+    import threading
+    old = sys.getswitchinterval()
+    sys.setswitchinterval(1e-6)             # interleave the threads hard
+    barrier = threading.Barrier(2)
+
+    def stamp():
+        barrier.wait()
+        for i in range(150):
+            backup.record_backup(LOCAL, datetime(2026, 9, 1, 3, 0) + timedelta(minutes=i))
+
+    def edit():
+        barrier.wait()
+        for i in range(150):
+            backup.update_slot(CLOUD, retention_keep=i + 1)
+
+    threads = [threading.Thread(target=stamp), threading.Thread(target=edit)]
+    for t in threads:
+        t.start()
+    try:
+        for t in threads:
+            t.join()
+    finally:
+        sys.setswitchinterval(old)
+    assert backup.load_slot(LOCAL).last_backup == datetime(2026, 9, 1, 5, 29)
+    assert backup.load_slot(CLOUD).retention_keep == 150
+
+
 @pytest.mark.parametrize("slot,dest,ok", [
     (LOCAL, "/Volumes/Backup", True),
     (LOCAL, "s3://bucket/x", False),

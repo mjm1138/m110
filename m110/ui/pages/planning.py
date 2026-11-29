@@ -417,10 +417,7 @@ class PlanningPage(QScrollArea):
         else:
             self._plan_summary.setText("")
 
-        try:
-            lib = catalog.load_library()
-        except Exception:
-            lib = {}
+        lib = catalog.library_or_empty()
         ref = catalog.load_reference()
 
         def obj_name(slug):
@@ -788,10 +785,7 @@ class PlanningPage(QScrollArea):
             cap.setProperty("caption", True)
             cap.setWordWrap(True)
             self._ptable_holder.addWidget(cap)
-        try:
-            lib = catalog.load_library()
-        except Exception:
-            lib = {}
+        lib = catalog.library_or_empty()
         # Uncaptured goal members aren't in the Library — label them from the
         # reference, as the Overview checklists do (not the raw slug).
         ref = catalog.load_reference()

@@ -119,10 +119,7 @@ def moon_cell(entry: dict) -> str:
 
 def render_markdown(site, day: date, plan: dict, *, title: str | None = None) -> str:
     """Render ``plan`` (from ``planning.plan_night``) to a Markdown field guide."""
-    try:
-        lib = catalog.load_library()
-    except Exception:
-        lib = {}
+    lib = catalog.library_or_empty()         # names only; the reference fills in
     ref = catalog.load_reference()
     dusk, dawn = plan.get("window", (None, None))
     moon = plan.get("moon", {}) or {}

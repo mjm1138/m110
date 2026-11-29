@@ -1062,8 +1062,86 @@ dark from the 20 matching raw 30 s darks and calibrated with it.
   won't parse (the detail pane warns, the assistant apply reports it), and `_write`
   is atomic (`.tmp` + `os.replace`). Tests: `tests/test_tomlstr.py`,
   `test_integration_goals.py::test_control_characters_in_a_reason_round_trip`,
-  `::test_a_malformed_file_is_never_overwritten`. **Follow-up (not done):** goals,
-  pins, library and `settings.json` keep the tolerant-load → whole-file-rewrite shape.
+  `::test_a_malformed_file_is_never_overwritten`. Follow-up for goals, pins, library
+  and `settings.json`: done in the entries below.
+
+- [x] **A torn or corrupt `settings.json` wiped every preference on the next save**
+  (done — readability audit R-X-1, 2026-11-29). `config._read_settings` turned any
+  failure into `{}` and `save_setting` was an unlocked read-modify-`write_text`
+  (truncate, then write), called from the GUI thread and the backup/update QThreads
+  while the m110-mcp process reads the same file. A reader in the truncate window, or
+  a hand-edit typo, read as `{}`, and the next save wrote back only its own key
+  (`data_root` gone → the next launch opens the default store). Fix: `save_setting`
+  reads through `_read_settings_strict` (absent → `{}`; unreadable/not-JSON/not-an-object
+  → `SettingsUnreadable`, writing nothing), holds the reentrant `config.SETTINGS_LOCK`
+  across the read-modify-write, and lands by `mkstemp` + `os.replace`;
+  `backup.slots.save_slot`/`update_slot` hold the same lock across their own read.
+  `get_setting` stays tolerant but logs. Cross-process writers are not serialized
+  (only the GUI process writes). The refusal notice says removing the file resets
+  every preference (incl. a custom data root) and offers Reveal: `SettingsUnreadable`
+  / `StoreFileUnreadable` carry `.path`, `error_report.store_file_path` (library →
+  `LIBRARY_TOML`) feeds `store_error_box`, which the undo refusal shares
+  (`test_error_report.py::test_the_store_notice_reveals_the_file_it_names`,
+  `::test_every_store_file_error_knows_its_file`). Tests:
+  `test_config.py::test_concurrent_saves_keep_every_key`,
+  `::test_save_refuses_to_overwrite_an_unparseable_file`,
+  `::test_save_replaces_the_file_rather_than_truncating_it`,
+  `test_backup_slots.py::test_concurrent_slot_updates_from_two_threads_both_land`.
+
+- [x] **The goals, pins, devices and site-profile stores rewrote a file they
+  couldn't parse** (done — readability audit R-X-5 / R-X-9 follow-up, 2026-11-29).
+  `goals._load`, `pins.load` and `devices.load_registry` read a malformed file as
+  empty and their whole-file writers (`goals._write`, `pins._write`,
+  `devices._write_registry`) then replaced it with only the new entry; a site profile
+  that failed to load left the editor showing the previous profile, which Save then
+  wrote over the broken one. Fix: one gated writer, `tomlstr.write_store` —
+  `check_rewritable` raises `tomlstr.StoreFileUnreadable` (writing nothing) for a file
+  that exists but won't parse, then temp file + `os.replace`, keeping the file's mode
+  — behind those three plus `planning_config.save_site` and `catalog._write_library`
+  (already strict via `load_library`; now atomic). The tolerant readers log.
+  `integration_goals.GoalsFileUnreadable` now subclasses `StoreFileUnreadable`, and
+  `apply.apply_proposal` turns any `StoreFileUnreadable` into an `ApplyError` (the item
+  stays queued). R-X-9: since `tomlstr`, a newline in a pin slug round-trips instead of
+  erasing every pin, but `propose_pins` still staged any string. It now rejects a slug
+  outside the Library ∪ bundled reference (clearing may also name an existing pin), and
+  `_apply_set_pins` re-checks every slug and type before writing any; `_apply_append_journal`
+  refuses a slug that isn't in the Library. Tests:
+  `test_tomlstr.py::test_a_malformed_store_file_is_never_overwritten`,
+  `::test_store_writes_land_by_replace_and_keep_permissions`,
+  `test_assistant_apply.py::test_apply_does_not_trust_a_pin_envelope`,
+  `::test_an_unreadable_pins_file_refuses_a_pin_proposal`,
+  `::test_apply_does_not_trust_a_journal_envelope`,
+  `test_assistant_tools.py::test_propose_pins_rejects_slugs_that_name_no_object`.
+  **Still open:** `_apply_set_weights` splats unknown weight keys into a `TypeError`
+  (fails closed, wrong message).
+
+- [x] **A malformed `library.toml` read as an empty Library at ~12 sites, and the UI
+  handled it three ways** (done — readability audit R-X-5 + R-UI-SHELL-5, 2026-11-29).
+  `except Exception: lib = {}` around `catalog.load_library` let ingest file frames
+  without the Library (wrong `Images/<target>/`), `objects.object_folder_name` fall back
+  to the raw slug (journal reads/writes in `Objects/<slug>/`, not `Objects/<id>/`),
+  and `prioritize.build_contexts` rank without it and cache that in `prioritized.json`;
+  in the UI, `CatalogPage`/`JournalPage` construction raised out of `MainWindow()`
+  while Overview/Planning/Import silently showed nothing. Fix: one display reader,
+  `catalog.library_or_empty()` (absent or malformed → `{}`, malformed logged), for
+  read-only views only (Overview, Planning, Journal, Library page build/reload, Import
+  pickers, sky map, field-guide names, `load_coords`, ingest's identification hints).
+  Everything that files, writes or caches reads strictly and lets `LibraryParseError`
+  through: ingest's routing (`ingest._library()`: `canonical_target`, the raw-FITS
+  folder fallback, the Siril-preset claim), `object_folder_name`/`journal_path`/
+  `read_journal_text`/`has_notes`, `build_contexts` (`refresh_prioritized` logs and
+  writes nothing). `objects.read_journal` — display — returns `({}, "")` (logged)
+  instead. The user is told once, by the shell: the sync fails with the file and line
+  in the status bar. Undo's `SetPinCommand`/`RemoveFromLibraryCommand` catch
+  `LibraryParseError`/`StoreFileUnreadable`, mark themselves obsolete (so the stack
+  doesn't record a change that never happened) and show "Couldn't save the change".
+  Store-file errors that reach the excepthook (`SettingsUnreadable`,
+  `StoreFileUnreadable`, `LibraryParseError`) show a plain warning, once per message,
+  not the crash dialog. Tests: `tests/test_library_unreadable.py`,
+  `test_ui_shell.py::test_the_window_builds_and_reloads_with_a_malformed_library`,
+  `::test_a_refused_pin_is_not_recorded_and_says_why`,
+  `::test_a_refused_library_removal_is_not_recorded`,
+  `test_ui_error_report.py::test_a_store_file_error_is_a_warning_once_not_a_crash`.
 
 - [ ] **Metadata enrichment: discoverability + smarter sources.** Today the offline
   reference fill is effectively automatic (a capture → `add_captured_objects` pulls full
@@ -1309,6 +1387,34 @@ dark from the 20 matching raw 30 s darks and calibrated with it.
   an abandoned probe is cached but never drains the current one. Drain-on-finish still
   goes through `drain_worker`. Test:
   `test_ui_settings_window.py::test_switching_panes_or_hiding_never_waits_on_a_hung_probe`.
+
+- [x] **Backup reads treated "unreadable" as "absent"** (done — readability audit
+  R-BACKUP-PUBLISH-5 + -6, 2026-11-29). S3 `_read_error` mapped any exception named
+  `ClientError` to `KeyError` — botocore uses that one class for AccessDenied,
+  ExpiredToken and SlowDown too — and `pooled.restore` counted `(OSError, KeyError)`
+  as `skipped`, the same counter as "file already exists", so a restore with revoked
+  credentials "completed" with 0 written and "skipped N existing". In `pooled`,
+  `read_manifest` (→ `None`), `_read_state` (→ `{}`) and `_verify_deep` (→ "missing")
+  swallowed every error: verify blamed a missing manifest or objects for a network
+  blip, and restore of an unreadable manifest returned a normal `{written: 0, ...}`.
+  Fix: `_read_error` maps only NoSuchKey/404/NotFound (or the `NoSuchKey` class) to
+  `KeyError`. `pooled._get_or_none` is the one read: `KeyError`/`FileNotFoundError` →
+  absent, anything else → `BackupDestinationError`. `read_manifest` returns `None`
+  only for absent and raises for damaged; `verify`, `_verify_deep` and `restore` let
+  failures through, and `restore` reports objects the backup lacks in a new `missing`
+  list (the restore dialog says so) instead of `skipped`. `state.json` stays a cache:
+  damaged content reads as `{}` (logged); a failed read makes `list_snapshots` fall
+  back to manifests, and `_write_state`/`forget_snapshots`/`_stamp_gc` skip rather
+  than rebuild it from nothing. Mirrored restore unchanged. Tests:
+  `test_backup_cloud.py::test_only_not_found_maps_to_a_missing_key`,
+  `::test_a_restore_with_revoked_credentials_fails_instead_of_skipping`,
+  `::test_verify_with_an_expired_token_does_not_blame_a_missing_manifest`,
+  `test_backup_pooled.py::test_verify_reports_an_unreadable_manifest_as_unreadable`,
+  `::test_a_deep_verify_does_not_call_an_unreadable_object_missing`,
+  `::test_restore_of_an_unreadable_manifest_fails`,
+  `::test_restore_aborts_on_an_unreadable_object`,
+  `::test_restore_counts_a_missing_object_apart_from_an_existing_file`,
+  `::test_an_unreadable_state_cache_is_not_rebuilt_from_nothing`.
 
 - [x] **The pooled object sweep failed open on an unreadable manifest** (done —
   readability audit R-BACKUP-PUBLISH-1, 2026-11-29). `retention.sweep_objects` marked

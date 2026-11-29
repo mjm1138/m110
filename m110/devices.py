@@ -22,10 +22,13 @@ captured. The registry below (`devices.toml`) holds the user's edits per key.
 """
 from __future__ import annotations
 
+import logging
 import re
 import tomllib
 
 from . import tomlstr
+
+_log = logging.getLogger("m110")
 
 UNKNOWN = "unknown"
 
@@ -113,7 +116,8 @@ OPTICS_FIELDS = ("aperture_mm", "focal_length_mm", "pixel_um")
 
 def load_registry() -> dict[str, dict]:
     """``{device key: {nickname?, retired?, preset?, planning?, optics?}}`` — the
-    user's edits."""
+    user's edits. A malformed file reads as ``{}`` (logged); `save_device` then
+    refuses to replace it."""
     from . import config
     path = config.DEVICES_TOML
     if not path.is_file():
@@ -121,7 +125,8 @@ def load_registry() -> dict[str, dict]:
     try:
         with open(path, "rb") as f:
             data = tomllib.load(f)
-    except (OSError, tomllib.TOMLDecodeError):
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
+        _log.warning("%s", tomlstr.unreadable(path, exc))
         return {}
     devs = data.get("devices", {})
     if not isinstance(devs, dict):
@@ -152,7 +157,9 @@ def load_registry() -> dict[str, dict]:
 
 def save_device(key: str, **fields) -> dict:
     """Merge `fields` into `key`'s entry (a value of None or "" clears that field)
-    and rewrite the file, keeping every other device. Returns the new entry."""
+    and rewrite the file, keeping every other device. Returns the new entry.
+    Raises `tomlstr.StoreFileUnreadable`, writing nothing, if devices.toml won't
+    parse."""
     reg = load_registry()
     entry = dict(reg.get(key, {}))
     for name, value in fields.items():
@@ -234,5 +241,4 @@ def _write_registry(reg: dict[str, dict]) -> None:
                 for k in sorted(entry[sub]):
                     lines.append(f"{k} = {_toml_value(entry[sub][k])}")
         lines.append("")
-    config.DEVICES_TOML.parent.mkdir(parents=True, exist_ok=True)
-    config.DEVICES_TOML.write_text("\n".join(lines), encoding="utf-8")
+    tomlstr.write_store(config.DEVICES_TOML, "\n".join(lines))

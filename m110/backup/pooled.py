@@ -27,6 +27,7 @@ the objects it did store are content-addressed, so the next run simply finds the
 """
 from __future__ import annotations
 
+import logging
 import os
 import platform
 from datetime import datetime
@@ -41,6 +42,8 @@ from .hashcache import HashCache, hash_file
 from .mirrored import store_version
 from .options import (BackupOptions, SnapshotInfo, SnapshotRef, TIMESTAMP_FMT)
 from .scope import DEFAULT_SCOPE, iter_source_files
+
+_log = logging.getLogger("m110")
 
 FORMAT = "pooled"
 FORMAT_VERSION = 2
@@ -100,20 +103,54 @@ def _json_bytes(payload: dict) -> bytes:
     return _json.dumps(payload, indent=1, sort_keys=True).encode("utf-8")
 
 
-def _read_state(backend) -> dict:
+_ABSENT = (KeyError, FileNotFoundError)      # every backend's "no such key"
+
+
+def _get_or_none(backend, key: str) -> bytes | None:
+    """`backend.get_bytes`, with only a real not-found meaning absent (None).
+    Anything else — a dropped share, a refused or expired credential — raises
+    `BackupDestinationError`: unreadable is not absent (R-BACKUP-PUBLISH-6)."""
     try:
-        return recovery.read_gzip_json(backend.get_bytes(STATE_KEY))
-    except Exception:
+        return backend.get_bytes(key)
+    except _ABSENT:
+        return None
+    except BackupError:
+        raise
+    except Exception as exc:
+        raise BackupDestinationError(f"Couldn't read {key}: {exc}") from exc
+
+
+def _read_state(backend) -> dict:
+    """`state.json`, a summary cache. Absent → ``{}``; damaged content → ``{}``
+    (logged — the manifests are the truth, and the next write repairs it); a read
+    that *fails* raises `BackupDestinationError`, so no writer rebuilds the cache
+    from nothing after a transient error."""
+    blob = _get_or_none(backend, STATE_KEY)
+    if blob is None:
         return {}
+    try:
+        state = recovery.read_gzip_json(blob)
+    except Exception as exc:                  # noqa: BLE001 — any decode failure
+        _log.warning("Backup state cache %s is damaged; ignoring it: %s", STATE_KEY, exc)
+        return {}
+    return state if isinstance(state, dict) else {}
 
 
 def read_manifest(ref) -> dict | None:
-    """The manifest for one pooled snapshot (accepts a path, ref or SnapshotInfo)."""
+    """The manifest for one pooled snapshot (accepts a path, ref or SnapshotInfo).
+    ``None`` only when there is no manifest; a failed read raises
+    `BackupDestinationError` and a damaged one `BackupError`."""
     backend, key = _resolve(ref)
-    try:
-        return recovery.read_gzip_json(backend.get_bytes(key))
-    except Exception:
+    blob = _get_or_none(backend, key)
+    if blob is None:
         return None
+    try:
+        manifest = recovery.read_gzip_json(blob)
+    except Exception as exc:                  # noqa: BLE001 — any decode failure
+        raise BackupError(f"Snapshot manifest {key} is damaged: {exc}") from exc
+    if not isinstance(manifest, dict):
+        raise BackupError(f"Snapshot manifest {key} is damaged.")
+    return manifest
 
 
 def list_snapshots(destination, store_name: str | None = None) -> list[SnapshotInfo]:
@@ -125,7 +162,11 @@ def list_snapshots(destination, store_name: str | None = None) -> list[SnapshotI
     know about costs one manifest read."""
     dest = parse_destination(destination)
     backend = backend_for(dest, store_name)
-    cached = (_read_state(backend).get("snapshots") or {})
+    try:
+        cached = (_read_state(backend).get("snapshots") or {})
+    except BackupError as exc:                # only a cache: read the manifests
+        _log.warning("Backup state cache unreadable; listing from manifests: %s", exc)
+        cached = {}
     # Only a local destination has a filesystem path to hand back; a snapshot in a
     # bucket is reachable through its ref alone.
     local_snap_dir = (store_backup_root(dest, store_name) / "snapshots"
@@ -143,7 +184,11 @@ def list_snapshots(destination, store_name: str | None = None) -> list[SnapshotI
         ref = SnapshotRef(destination=str(dest), key=key, store_name=store_name)
         meta = cached.get(ts)
         if meta is None:
-            meta = read_manifest(ref) or {}
+            try:
+                meta = read_manifest(ref) or {}
+            except BackupError as exc:        # a listing shows it; verify says why
+                _log.warning("Snapshot %s: %s", ts, exc)
+                meta = {}
         out.append(SnapshotInfo(
             path=(local_snap_dir / name) if local_snap_dir is not None else None,
             timestamp=ts, created=created,
@@ -385,7 +430,13 @@ def _relink_latest(backend, manifest: dict) -> int:      # noqa: C901
 
 
 def _write_state(backend, manifest: dict, known: dict[str, int]) -> None:
-    state = _read_state(backend)
+    try:
+        state = _read_state(backend)
+    except BackupError as exc:
+        # Don't rebuild the cache from nothing; the snapshot itself is written,
+        # and list_snapshots reads manifests the cache doesn't know.
+        _log.warning("Backup state cache not updated: %s", exc)
+        return
     snaps = state.get("snapshots") or {}
     snaps[manifest["timestamp"]] = {
         "file_count": manifest["file_count"],
@@ -413,7 +464,11 @@ def _write_state(backend, manifest: dict, known: dict[str, int]) -> None:
 def forget_snapshots(destination: Path, timestamps, store_name: str | None = None) -> None:
     """Drop pruned snapshots from the state cache."""
     backend = backend_for(destination, store_name)
-    state = _read_state(backend)
+    try:
+        state = _read_state(backend)
+    except BackupError as exc:      # a stale entry is harmless; listing is by LIST
+        _log.warning("Backup state cache not updated: %s", exc)
+        return
     snaps = state.get("snapshots") or {}
     for ts in timestamps:
         snaps.pop(ts, None)
@@ -477,10 +532,10 @@ def verify(ref, should_cancel=None, progress=None, deep: bool | None = None) -> 
 
 
 def _verify_deep(backend, sha: str) -> str:
+    """"missing" only for a real not-found; a failed read raises."""
     import hashlib
-    try:
-        data = backend.get_bytes(object_key(sha))
-    except Exception:
+    data = _get_or_none(backend, object_key(sha))
+    if data is None:
         return "missing"
     return "ok" if hashlib.sha256(data).hexdigest() == sha else "bad"
 
@@ -522,17 +577,25 @@ def preview_restore(ref, relpaths: list[str], dest_dir: Path) -> dict:
 
 def restore(ref, relpaths: list[str], dest_dir: Path, *, overwrite: bool = False,
             should_cancel=None, progress=None) -> dict:
+    """Restore `relpaths` (files or folders) from one snapshot into `dest_dir`.
+    `skipped` counts files left alone because they exist; `missing` lists files
+    whose object isn't in the backup. An unreadable manifest or object raises
+    (`BackupDestinationError`) rather than reading as absent (R-BACKUP-PUBLISH-6)."""
     cancelled = should_cancel or (lambda: False)
-    manifest = read_manifest(ref) or {}
+    manifest = read_manifest(ref)
+    if manifest is None:
+        raise BackupError(f"No manifest at: {ref}")
     meta_by_rel = manifest.get("files", {})
     backend, _key = _resolve(ref)
     dest_dir = Path(dest_dir)
     files = _expand_relpaths(ref, relpaths)
     total = len(files)
     written = skipped = 0
+    missing: list[str] = []
     for i, rel in enumerate(files, 1):
         if cancelled():
-            return {"cancelled": True, "written": written, "skipped": skipped}
+            return {"cancelled": True, "written": written, "skipped": skipped,
+                    "missing": missing}
         dst = dest_dir / rel
         if dst.exists() and not overwrite:
             skipped += 1
@@ -541,11 +604,15 @@ def restore(ref, relpaths: list[str], dest_dir: Path, *, overwrite: bool = False
             key = object_key(meta.get("sha256", ""))
             try:
                 backend.get_file(key, dst)
-            except (OSError, KeyError):
-                skipped += 1
+            except _ABSENT:
+                missing.append(rel)           # not "existing": the backup lacks it
                 if progress:
                     progress(i, total)
                 continue
+            except BackupError:
+                raise
+            except OSError as exc:
+                raise BackupDestinationError(f"Couldn't restore {rel}: {exc}") from exc
             # Restore the file's own capture-time mtime: an object's timestamp is
             # when it was stored, which says nothing about the frame.
             mtime = meta.get("mtime")
@@ -557,4 +624,4 @@ def restore(ref, relpaths: list[str], dest_dir: Path, *, overwrite: bool = False
             written += 1
         if progress:
             progress(i, total)
-    return {"written": written, "skipped": skipped, "total": total}
+    return {"written": written, "skipped": skipped, "missing": missing, "total": total}

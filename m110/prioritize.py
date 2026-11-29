@@ -447,9 +447,11 @@ def build_contexts(*, day: date | None = None, site=None,
     from . import catalog, derived, goals, pins
     day = day or date.today()
 
+    # Strict: a ranking built without the Library would be cached in
+    # prioritized.json for every reader (R-X-5). Absent is just empty.
     try:
         lib = catalog.load_library()
-    except Exception:
+    except FileNotFoundError:
         lib = {}
     ref = catalog.load_reference()          # bundled type/coords for uncaptured goal members
     totals_all = derived.load_totals()
@@ -654,10 +656,12 @@ def is_stale(day: date | None = None) -> bool:
 
 def refresh_prioritized(**kwargs) -> list[TargetContext]:
     """Build + cache the contexts (called from ``refresh.run_refresh``). Never
-    raises — a scorer hiccup must not break a refresh."""
+    raises — a scorer hiccup must not break a refresh — but logs, and writes
+    nothing when the contexts couldn't be built (a malformed library.toml)."""
     try:
         contexts = build_contexts(**kwargs)
         write_contexts(contexts)
         return contexts
     except Exception:
+        _log.warning("Priority ranking not refreshed", exc_info=True)
         return []

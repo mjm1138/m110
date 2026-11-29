@@ -460,10 +460,7 @@ class ImportPage(QWidget):
 
     def _catalog_ids(self):
         if not self._cat:
-            try:
-                self._cat = catalog.load_library()
-            except Exception:
-                self._cat = {}
+            self._cat = catalog.library_or_empty()
         return sorted((e.get("id") or s) for s, e in self._cat.items())
 
     # ---- holding area (6c): manual assign of unclassifiable files ----

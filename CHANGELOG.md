@@ -49,6 +49,45 @@ changes a **user** would notice, per release.
   retyping the destination, switching to another Settings pane, or closing or
   minimising the Settings window made the whole app hang until the share came
   back, which might be never. M110 now stops waiting for that check straight away.
+- **Your settings could all reset at once.** M110 saves preferences (your library
+  folder, backup destinations, app paths) to one settings file, sometimes from two
+  places at the same moment — a backup finishing while you resized a panel, say. If
+  one save caught the file half-written, or the file had a typo from hand-editing,
+  M110 read it as empty and the next save kept only the one setting being changed,
+  so the app could open a fresh, empty library folder on the next launch. Settings
+  are now saved one at a time and swapped in whole, and if the file can't be read
+  M110 tells you and leaves it alone instead of overwriting it. The warning has a
+  **Reveal in Finder** button (the file is in a hidden folder) and explains that
+  deleting the file, rather than fixing it, resets every preference, including
+  which library folder M110 opens.
+- **A damaged goals, pins or telescope file could be replaced with a nearly empty
+  one.** If one of these files couldn't be read (a typo from hand-editing, say),
+  M110 treated it as empty, and the next change you made — pinning an object,
+  editing a goal list, naming a telescope, saving a site profile — rewrote it with
+  only that change, losing everything else in it. M110 now tells you which file
+  can't be read and leaves it alone until it's fixed. These files are also now
+  saved whole, so a crash mid-save can't leave half a file behind.
+- **Assistant suggestions are checked before they're applied.** A suggested pin or
+  journal note naming an object that isn't in your library is now refused, both
+  when the assistant proposes it and again when you accept it, instead of being
+  written as is.
+- **A typo in your library file no longer stops M110 from opening, or files
+  things in the wrong place.** If `library.toml` couldn't be read (a hand-edit
+  like `True` instead of `true`), M110 could fail to open, show some pages
+  empty without saying why, file newly imported frames under the wrong object,
+  or put journal notes in the wrong folder. Now every page opens (showing an
+  empty library), Sync reports which line of which file to fix, and anything that
+  would import, save notes or change the library waits until the file is fixed.
+  Pins and library removals that can't be saved say so, and aren't added to
+  Edit › Undo.
+- **A cloud restore could report success when nothing was restored.** If your
+  cloud credentials had expired or been revoked, or the provider refused or
+  throttled requests, restoring from a deduplicated backup finished with "Restored
+  0 file(s), skipped N existing", as if the files were already in place. Verifying
+  a backup during a network drop could likewise say files or the whole backup were
+  missing when they were only unreachable. Restore and Verify now stop with the
+  real error, and a restore tells you separately about any files the backup
+  doesn't contain.
 
 ### Security
 - **Publishing could delete or upload files that weren't part of your site.**

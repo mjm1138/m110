@@ -138,7 +138,7 @@ DONE.md's archived reference — grep the module name there.
 | `stacking.py` | headless Siril stacking (`m110-stack`): `build_plan` (read-only) vs `run_siril`; per-subset calibration (`calibration_subsets` → select/calibrate `-prefix`/`merge`) and masters built from raw sets; three-phase solve·register·stack; `calibration_for_stack` (job-dir masters, else the device library on the *selected* frames → `calibrate -dark/-flat/-bias`; `--no-calibration`); `clear_scratch`; `apply_handoff`, `handoff_candidates`, `_is_stretched` (HISTORY cards) |
 | `stackhammer.py` | the second stacking engine (`m110-stack --engine stackhammer`): `find_binary` (Settings › Tools → the script installed in Siril → standard places → PATH), read-only `settings`/`prepare`/`plan` over the binary's `--json`, `validate` (settings in Stackhammer's own names, checked against the installed binary; `ADVANCED` is the only list kept here), presets (`presets/stackhammer_presets.json`, `write_preset` the one writer), `build_plan`, `execute` (prepare's steps one `siril-cli` run each → `plan` → `run --json` → `clean`) |
 | `launch.py` | external-app launcher (`_TOOLS` registry: Siril, AstroWizard, StackingWizard; Stackhammer as a `cli` entry for its Settings path); `find_app`, `launch_processing`, `launch_with_file`, sanitized `_child_env()` |
-| `tomlstr.py` | `basic_string`: the one TOML basic-string encoder behind every hand-written store file (escapes control characters) |
+| `tomlstr.py` | `basic_string`: the one TOML basic-string encoder behind every hand-written store file (escapes control characters); `write_store`: the one whole-file writer, refusing a file that won't parse (`StoreFileUnreadable`), temp + `os.replace` |
 | `hints.py` | user-editable finished/intermediate filename vocabulary (`finished_hints` setting) |
 | `objects.py` | journal read/write, frontmatter upserts, per-image curation |
 | `refresh.py` | `run_refresh()` = add_captured_objects → scan → derive → render; `rederive()` = derive only (a goal/scope/optics change) |
@@ -276,6 +276,10 @@ wrong) is under the same heading in DONE.md's archived reference.
 **Data & files**
 - FITS extensions are `.fit` **and** `.fits` — always via `config.is_fits_file`, never a bare suffix check: it also rejects the `._` AppleDouble sidecars a Mac leaves on NFS/SMB (#161). Any new store enumeration skips `config.is_hidden_name` names.
 - Session facts come from the FITS **header**, not filenames (device conventions differ).
+- **Unreadable ≠ absent.** A read feeding a write, delete, filing decision or cache
+  raises on an unreadable file; only display reads degrade (and log). Use
+  `tomlstr.write_store`, `config.save_setting`, `catalog.library_or_empty()` (views
+  only), `pooled._get_or_none` — never `except Exception: return {}` before a writer.
 - **Seestar *app* subs are already dark-subtracted on the device**; the same S50 under
   N.I.N.A./Alpaca is not. The flag is per frame (`capture_profiles.darks_applied`,
   carried as `darks_applied` in every facts dict); never key it on the model alone.
