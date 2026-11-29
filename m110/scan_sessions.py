@@ -494,11 +494,13 @@ def scan(checkpoint=None) -> list[dict]:
             # One header read per session-segment (mount mode is constant within a
             # capture run) — negligible next to the filename fast-path for the subs.
             mount_mode = _mount_mode(rep.get((iso, exp, filt, device, capture)), session_date)
-            # The segment's real UTC window. `date` is the *observing night's*
-            # label, not a calendar day of these timestamps — subs shot after
-            # local midnight carry the previous evening's label and a DATE-OBS
-            # on the following day — so anything comparing a session to a
-            # timestamped event (a stack's FITS `DATE`) has to use these.
+            # The segment's real UTC window. `date` is each sub's *local*
+            # calendar date (the filename clock or DATE-LOC; UTC on the DATE-OBS
+            # fallback), not a UTC day and not an observing-night label: an
+            # evening sub dated the 16th can carry a DATE-OBS on the 17th, and a
+            # run crossing local midnight splits into two rows. Anything
+            # comparing a session to a timestamped event (a stack's FITS `DATE`)
+            # has to use these.
             first_obs, last_obs = _session_bounds(members[(iso, exp, filt, device, capture)])
             row = {
                 "date": iso,

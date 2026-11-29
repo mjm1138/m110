@@ -1890,18 +1890,21 @@ def seq_order(p: "Proposal", n_frames: int) -> list[int]:
 def calibration_for_stack(working: Path, frames: list, geom: dict,
                           job_dir_calibration: bool = True
                           ) -> tuple[dict | None, str, list[str]]:
-    """The master per tier `calibrate` should use, as ({tier: abs path} | None,
-    why, notes). Two sources, in order:
+    """The calibration per tier `calibrate` should use, as ({tier: source} |
+    None, why, notes). A tier's source is either one abs path (a master) or a
+    list of abs paths (a raw set, which the run first stacks into a master via
+    `stage_calibration_sets` + `build_master_prelude`). Two sources, in order:
 
     1. **The job folder itself** — `darks/`/`flats/`/`biases/` beside `lights/`,
        which is where processing prep hardlinks the target's own frames or the
        library match. A folder holding exactly ONE FITS is a master (the same
-       rule the Naztronomy script applies); a folder of raw calibration subs is
-       reported and skipped — this stacker consumes masters, it does not build
-       them (Siril's GUI script does).
-    2. **The device library** — `Calibration/<TELESCOP>/`, matched on the
+       rule the Naztronomy script applies); several FITS are a raw set, used
+       when they match the selected lights (`_raw_set_problem`), else reported
+       in `notes` and skipped.
+    2. **The device library** — `Calibration/<device>/`, matched on the
        selected frames' exposure/gain/binning and nearest temperature
-       (calibration.py). Only when the job folder has nothing.
+       (calibration.py); a tier may again be a master or a raw set. Only when
+       the job folder has nothing.
     """
     found: dict[str, str] = {}
     notes: list[str] = []

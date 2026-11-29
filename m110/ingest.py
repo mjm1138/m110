@@ -48,7 +48,10 @@ def _staging() -> Path:
 class IngestOp:
     src: str         # absolute source file
     dest: str        # absolute destination file
-    kind: str        # 'light'|'stack'|'media'|'dark'|'flat'|'bias'|'finished'
+    # A `_KIND_DIR` key (per-target tiers: light/dark/flat/bias/stack/siril-stack/
+    # finished/working/preview/rejected/siril-preset; device library: cal-dark/
+    # cal-flat/cal-bias), or 'media' (Media/<Category>/) or 'unassigned' (Inbox/).
+    kind: str
     group: str       # source directory name
     dest_rel: str    # destination relative to the data root (for display)
     new_object: bool = False  # a new capture-target dir will be created
@@ -67,7 +70,7 @@ class IngestGroup:
     """One source folder's worth of ops, aggregated for a per-object preview."""
     group: str               # source directory name (the selectable unit)
     object: str              # friendly object/category label
-    kind: str                # 'light'|'stack'|'media'|'dark'|'flat'|'bias'|'finished'
+    kind: str                # the same values as IngestOp.kind
     frames: int              # number of new files
     size_bytes: int          # total size of the new files
     dest_dir: str            # destination dir, relative to the data root
@@ -532,7 +535,9 @@ def _candidates_for(g: IngestGroup, coords: dict, cat: dict, radec) -> list[str]
 
 def retarget(group: IngestGroup, new_object: str) -> IngestGroup:
     """Rebuild a group's ops to land under a different destination object (used by
-    the remap dropdown). Media groups don't retarget; every per-target kind does."""
+    the remap dropdown). Meant for per-target kinds only: nothing here refuses a
+    media, unassigned or ``cal-*`` group (an unmapped kind falls back to lights/);
+    the import page withholds the dropdown from media and unassigned groups."""
     root = config.DATA_ROOT
     dst_dir = _KIND_DIR.get(group.kind, config.lights_dir)(new_object)
     new_flag = not config.target_dir(new_object).is_dir()
@@ -1079,8 +1084,13 @@ def _classify_raw_dir(src_dir: Path, name: str, action: str,
     """Header-sort a directory of loose FITS (6b raw-FITS fallback; N.I.N.A. too).
     Each frame is routed by its IMAGETYP; the object comes from the capture
     profile's object card (OBJECT, a mosaic panel folded onto ``<object>_mosaic`` —
-    capture_profiles.object_name), else the containing folder name when that names
-    a catalog object. A dark/flat/bias that names no object belongs to the
+    capture_profiles.object_name), else the containing folder name. Which folder
+    names count differs by frame: a headerless sub or an object-less dark/flat/bias
+    falls back to the folder only when it names a catalog object; a typed light
+    (IMAGETYP Light, no object card) currently takes any folder name that isn't
+    itself an IMAGETYP word. (Whether an unknown folder name should go to the
+    holding area instead is an open decision — TESTING-REMAINING.md,
+    ``mixed_dump``.) A dark/flat/bias that names no object belongs to the
     telescope, not a target: it goes to the device library
     (``Calibration/<device>/<tier>/``, device = capture_profiles.device_key) — never
     to an object named after its folder ("DARK", #203). Frames with no usable type,
@@ -1734,7 +1744,8 @@ def _free_dest(dest: str) -> str:
 
 
 def apply_ops(ops: list[IngestOp], progress=None, should_cancel=None) -> dict:
-    """Perform the moves/copies. THIS WRITES INTO Images/ — callers must confirm.
+    """Perform the moves/copies. THIS WRITES INTO THE STORE — Images/ (incl. a
+    target's siril/presets/), Media/, Calibration/, Inbox/ — callers must confirm.
 
     Creates destination dirs. **Collision handling is content-aware** (replaces the
     old skip-by-name-only): on a destination filename clash, a byte-identical file

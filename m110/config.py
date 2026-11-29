@@ -365,7 +365,9 @@ def biases_dir(name: str) -> Path:
 # binning × sensor temperature (plus, for some, flats per filter and a bias), and
 # the same master serves every target shot with those settings. Per-target
 # `darks/`/`flats/`/`biases/` (above) remain as an override for frames a user
-# shot for one project. `<device>` is the FITS ``TELESCOP`` string (devices.py).
+# shot for one project. `<device>` is the device key
+# (`capture_profiles.device_key`: TELESCOP for app frames, INSTRUME-derived for
+# N.I.N.A.; devices.py).
 # Additive, lazily populated → no .store_version bump (DATA_MODEL.md).
 CALIBRATION_TIERS = ("darks", "flats", "biases")
 

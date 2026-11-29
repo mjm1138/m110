@@ -145,8 +145,8 @@ def object_observability(slugs: list, date: str | None = None,
         "engine pipeline (rank, plan, sequence, render) in one call; do not try to "
         "assemble a schedule yourself from other tools. Runs real astronomy over every "
         "candidate — usually a second or two, longer for a large library. For a "
-        "multi-night trip, call once per night. Read-only: this does NOT save the field "
-        "guide; offer the markdown to the user, who can save it from M110's Planning page."
+        "multi-night trip, call once per night. This does NOT save the field guide; to "
+        "keep it, pass field_guide_markdown to save_field_guide."
     ),
     params={
         "type": "object",

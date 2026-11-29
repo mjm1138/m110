@@ -1,20 +1,24 @@
-"""Telescope identity, from the one header card every device writes: ``TELESCOP``.
+"""Telescope identity, keyed on the **device key**.
 
-Two questions, deliberately tiny:
+The device key is `capture_profiles.device_key(hdr)`, not raw ``TELESCOP``:
+for the Seestar and Dwarf apps it is the ``TELESCOP`` string, but N.I.N.A.
+writes ``TELESCOP='S50 Prime'`` and the key comes from ``INSTRUME``
+(``'Seestar S50_15e7e390 …'`` → ``'S50_15e7e390'``), and the generic profile
+falls back to ``INSTRUME``. The functions below take that key (their
+``telescop`` parameter name predates it).
 
 * `folder_name` — the store-visible name a device's data files under
-  (``Calibration/<device>/``): the ``TELESCOP`` string verbatim, trimmed. Real
-  names, not normalized ones (a standing preference), and the same string a user
-  sees in any FITS viewer. Callers that build paths from it must still pass it
-  through `ingest._safe_segment` — the header is attacker-controlled exactly like
-  ``OBJECT``.
+  (``Calibration/<device>/``): the device key verbatim, trimmed. Real names,
+  not normalized ones (a standing preference). Callers that build paths from it
+  must still pass it through `ingest._safe_segment` — it comes from a header,
+  attacker-controlled exactly like ``OBJECT``.
 * `preset_key` — which `planning_config.DEVICE_PRESETS` entry describes it, or
   None. Lookup is by loose substring so firmware spelling drift (``DWARF 3``,
   ``Dwarf3``, ``DWARF III``?) doesn't need a release to fix.
 
-Known ``TELESCOP`` values: ``'DWARF 3'`` (Dwarf 3), Seestar: a **per-unit** string like ``'S50_15e7e390'`` (BUGS.md),
-so a Seestar folder name is per unit today — a device registry (ROADMAP 6d) is
-the place to fold that.
+Known keys: ``'DWARF 3'`` (Dwarf 3); a Seestar's is **per unit**, like
+``'S50_15e7e390'`` (BUGS.md), so one telescope is one key whichever app
+captured. The registry below (`devices.toml`) holds the user's edits per key.
 """
 from __future__ import annotations
 
@@ -27,12 +31,12 @@ UNKNOWN = "unknown"
 
 
 def folder_name(telescop: str | None) -> str:
-    """The device's store-visible name: trimmed ``TELESCOP``, or ``"unknown"``."""
+    """The device's store-visible name: the trimmed device key, or ``"unknown"``."""
     s = (telescop or "").strip()
     return s or UNKNOWN
 
 
-# (regex over the lower-cased TELESCOP, preset key) — first match wins, so the
+# (regex over the lower-cased device key, preset key) — first match wins, so the
 # more specific patterns come first.
 _PRESET_RULES = (
     (r"dwarf\s*mini", "dwarf_mini"),
@@ -59,7 +63,7 @@ def darks_applied_on_device(telescop: str | None) -> bool:
 
 def display_name(telescop: str | None) -> str:
     """What a person calls the device: the preset's model name, plus the unit
-    serial when ``TELESCOP`` carries one (``S50_15e7e390`` → ``ZWO Seestar S50 ·
+    serial when the device key carries one (``S50_15e7e390`` → ``ZWO Seestar S50 ·
     15e7e390``); the raw string when the device is unknown."""
     key = preset_key(telescop)
     if key is None:
@@ -71,7 +75,7 @@ def display_name(telescop: str | None) -> str:
 
 
 def preset_key(telescop: str | None) -> str | None:
-    """The `planning_config.DEVICE_PRESETS` key for a ``TELESCOP`` value, or None
+    """The `planning_config.DEVICE_PRESETS` key for a device key, or None
     when the device is unknown to the presets."""
     low = (telescop or "").strip().lower()
     if not low:
@@ -83,14 +87,14 @@ def preset_key(telescop: str | None) -> str | None:
 
 
 # ── the registry: what the user has said about each telescope ──────────────────
-# Devices are DISCOVERED (every TELESCOP a session names, every Calibration/<dev>/
+# Devices are DISCOVERED (every device key a session names, every Calibration/<dev>/
 # folder); `.m110_internal_data/devices.toml` holds only the user's edits, keyed
 # by the device key (`folder_name`):
 #
 #   [devices."S50_15e7e390"]
 #   nickname = "Backyard S50"
 #   retired = false
-#   preset = "seestar_s50"      # only when TELESCOP is not recognised
+#   preset = "seestar_s50"      # only when the key is not recognised
 #
 #   [devices."MyScope".optics]  # only for a telescope with no preset
 #   aperture_mm = 61.0
@@ -167,7 +171,7 @@ def save_device(key: str, **fields) -> dict:
 
 
 def effective_preset(key: str | None, registry: dict | None = None) -> str | None:
-    """The preset that describes `key`: the user's choice, else the TELESCOP rule."""
+    """The preset that describes `key`: the user's choice, else the `preset_key` rule."""
     reg = load_registry() if registry is None else registry
     return (reg.get(key or "", {}).get("preset")) or preset_key(key)
 
@@ -183,7 +187,7 @@ def model_name(key: str | None, registry: dict | None = None) -> str | None:
 
 
 def serial(key: str | None) -> str | None:
-    """The unit serial a per-unit TELESCOP carries (``S50_15e7e390`` → ``15e7e390``)."""
+    """The unit serial a per-unit device key carries (``S50_15e7e390`` → ``15e7e390``)."""
     head, sep, tail = (key or "").strip().partition("_")
     return tail if sep and tail else None
 
@@ -197,7 +201,7 @@ def label(key: str | None, registry: dict | None = None) -> str:
     if nick:
         return nick
     model = model_name(key, reg)
-    if model and preset_key(key) is None:          # user-chosen preset, raw TELESCOP
+    if model and preset_key(key) is None:          # user-chosen preset, raw key
         return f"{model} · {key}"
     return display_name(key)
 
