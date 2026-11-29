@@ -27,6 +27,17 @@ Legend: `[ ]` open · `[~]` partially done
 
 ## Processing & curation UX  *(→ ROADMAP item 7)*
 
+- [x] **A successful stack deleted a user's own `process/` beside a loose folder**
+  (done — readability audit R-PROCESSING-1, 2026-11-29). `resolve_layout` returns the
+  *parent* as `working` for a loose folder of subs, and `_execute`'s post-run cleanup
+  was a bare `rmtree(working / "process")`. `clear_scratch` spared a pre-existing
+  `process/` with no `.seq` at the start of the run, but Siril then wrote sequences
+  into it, so the end-of-run delete removed it whole. Fix: `_is_foreign_scratch`
+  (exists, non-empty, no `.seq`) is taken before the run; if true the cleanup keeps
+  the folder and says so. Tests:
+  `test_stacking.py::test_a_successful_run_never_deletes_a_process_folder_it_did_not_make`,
+  `::test_a_successful_run_still_cleans_its_own_scratch`.
+
 - [x] **"Process in Siril" seemed to do nothing on a split target** (done —
   `feature/siril-menu`). 2026-11-12, NGC 6543 (LP + IRCUT job folders), Processing
   page right-click. Choosing the entry closed the menu and opened a *second* chooser

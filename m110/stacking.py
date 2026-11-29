@@ -950,6 +950,15 @@ def clear_scratch(process_dir: Path) -> float:
     return gb
 
 
+def _is_foreign_scratch(process_dir: Path) -> bool:
+    """Whether `process_dir` exists with something in it but no Siril `.seq` —
+    the same containment rule as `clear_scratch`, taken *before* a run, so the
+    post-run cleanup never deletes a folder M110 didn't make (R-PROCESSING-1)."""
+    if not process_dir.is_dir() or any(process_dir.glob("*.seq")):
+        return False
+    return any(True for _ in process_dir.iterdir())
+
+
 def _siril_opt(name: str, path: str) -> str:
     """``"-name=path"`` — the WHOLE token quoted, which is what Siril's tokenizer
     honours. ``-name="path"`` passes the quotes on as part of the file name: Siril
@@ -2522,6 +2531,11 @@ def _execute(a, plan, siril: str, mark) -> int:
 
     pre_seq, reg_seq = seq_names(lights.name, p)
     errors: list[str] = []
+    # A process/ that's already here but isn't Siril scratch (no .seq) may be the
+    # user's own work: for a loose folder of subs `working` is that folder's
+    # *parent*. `clear_scratch` spares it, and so must the final cleanup — by then
+    # Siril has written sequences into it, so the .seq test alone can't tell.
+    foreign_scratch = _is_foreign_scratch(working / "process")
 
     if a.restack:
         n = len(sorted((working / "process").glob(f"{reg_seq}*.fit*")))
@@ -2659,6 +2673,10 @@ def _execute(a, plan, siril: str, mark) -> int:
         size_gb = sum(p.stat().st_size for p in scratch.rglob("*") if p.is_file()) / 1024**3
         if a.keep_process:
             print(f"Kept:    {scratch}  ({size_gb:.0f} GB)")
+        elif foreign_scratch:
+            print(f"Kept:    {scratch}  ({size_gb:.0f} GB) — it was already there "
+                  "and wasn't a Siril scratch, so M110 doesn't delete it. Siril's "
+                  "files from this run are in it; remove them by hand.")
         else:
             shutil.rmtree(scratch)
             print(f"Cleaned: {scratch}  ({size_gb:.0f} GB freed)")

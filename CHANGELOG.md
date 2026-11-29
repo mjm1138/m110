@@ -28,6 +28,12 @@ changes a **user** would notice, per release.
   file ever can't be read, M110 tells you and leaves it alone instead of
   overwriting it. The same special-character fix applies to the Library, goal
   lists, pins, telescope names and site profiles.
+- **Stacking a plain folder of frames could delete a neighbouring `process`
+  folder.** When `m110-stack` (or the assistant) stacks a folder of frames that
+  isn't part of an M110 library, Siril works in that folder's parent. If the
+  parent already had a folder named `process` with your own files in it, it was
+  deleted along with Siril's scratch files after a successful stack. M110 now
+  leaves a `process` folder it didn't create in place and says so.
 
 ## [1.0.0-beta.1] - 2026-11-23
 
