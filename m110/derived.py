@@ -1,10 +1,11 @@
 """Read the generated derived rollups from the live data store.
 
-These JSONs (totals / summary / processing) are produced by the
-Astronomy `build_derived.py` via `rebuild.sh`. In parallel-run mode M110
-*reads* them; recomputing them in-process is a later step (the in-app Refresh
-feature). References go through `config.DERIVED_DIR` dynamically so the path is
-overridable (and testable).
+Readers only. `build_derived.write` produces totals / summary / processing /
+goals / devices `.json`, and `build_images.render_images` produces `images.json`,
+both during `refresh.run_refresh`; `sessions.jsonl` comes from `scan_sessions`.
+A file may still hold the previous version's schema until the next Sync, so
+readers normalize. References go through `config.DERIVED_DIR` dynamically so the
+path is overridable (and testable).
 """
 from __future__ import annotations
 

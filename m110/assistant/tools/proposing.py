@@ -9,6 +9,7 @@ None of these change anything. Each returns an envelope whose `preview` was
 computed by the pure scorer, and stages it in the assistant outbox so the app
 can offer to apply it — the envelope still carries the manual steps, so a full
 outbox degrades to copy-paste rather than to nothing.
+The write contract these follow is stated once, in `registry.py`.
 """
 from __future__ import annotations
 
@@ -38,8 +39,9 @@ def _ranked(weights, strategy, pin_state=None):
     description=(
         "Propose a change to the prioritizer's strategy, factor weights, or per-type "
         "multipliers, and return the engine-computed before/after ranking it would "
-        "produce. Does NOT apply anything — the user makes the change in M110. Use this "
-        "instead of suggesting the user hand-pick targets. Instant. Read-only."
+        "produce. Does NOT apply anything: it stages the proposal for the user to review "
+        "and apply in M110. Use this instead of suggesting the user hand-pick targets. "
+        "Instant."
     ),
     params={
         "type": "object",
@@ -146,7 +148,8 @@ def propose_weights(rationale: str, strategy: str | None = None,
     description=(
         "Propose pinning targets to the top of the priority list, deprioritizing them "
         "out of it, or clearing existing overrides — with the engine-computed ranking "
-        "that would result. Does NOT apply anything. Instant. Read-only."
+        "that would result. Does NOT apply anything: it stages the proposal for the user "
+        "to review and apply in M110. Instant."
     ),
     params={
         "type": "object",
@@ -223,8 +226,9 @@ def propose_pins(rationale: str, pin: list | None = None,
     title="Propose journal entry",
     description=(
         "Propose text to add to an object's journal — an image critique, a session "
-        "note, a processing decision. Does NOT write: it returns the markdown for the "
-        "user to paste into M110's Object Notes. Instant. Read-only."
+        "note, a processing decision. Does NOT write the journal: it stages the entry "
+        "for the user to review and apply in M110, and the result's summary also "
+        "carries the text to paste by hand. Instant."
     ),
     params={
         "type": "object",
@@ -285,7 +289,8 @@ def propose_journal_entry(slug: str, markdown: str, rationale: str,
         "model — e.g. after measuring a stack's SNR in the faint feature the user is "
         "after — or clear it back to the default. Shows the object's progress before "
         "and after, and the ranking change when it's the telescope being planned "
-        "for. Does NOT apply anything. Instant. Read-only."
+        "for. Does NOT apply anything: it stages the proposal for the user to review "
+        "and apply in M110. Instant."
     ),
     params={
         "type": "object",

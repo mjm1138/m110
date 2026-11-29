@@ -5,6 +5,11 @@ Outputs (under the hidden internal store, config.DERIVED_DIR):
   totals.json     — per-object integration totals & status
   summary.json    — category roll-ups for the dashboard
   processing.json — per-target processing status / queue
+  goals.json      — active goals with per-goal progress
+  devices.json    — per-device rollup (calibration.device_rollup)
+
+`compute` builds them in memory and `write` writes them; `refresh.run_refresh`
+calls both, `refresh.rederive` (= `main`) re-derives from `sessions.jsonl`.
 
 Target *ranking* is the prioritizer's job (``m110/prioritize.py`` →
 ``prioritized.json``); the legacy curated ``priorities.toml`` → ``priorities.json``
@@ -607,11 +612,11 @@ def _split_session(s: dict, stacked_at: str) -> tuple[int, int]:
     """One session's frames as (present when stacked, captured since).
 
     Prefers the session's real UTC window (`first_obs`/`last_obs`, written by
-    `scan_sessions`) over its `date`, which is the **observing night's label**
-    and not a calendar day of those timestamps: subs shot after local midnight
-    keep the previous evening's label, so a night labelled `2026-08-17` can be
-    made entirely of frames stamped `2026-08-18`. Comparing that label to a
-    stack's calendar date once hid 202 unintegrated frames behind "up to date".
+    `scan_sessions`) over its `date`, which is the subs' **local** calendar date
+    (UTC only on the DATE-OBS fallback), not the UTC day of those timestamps: an
+    evening session dated `2026-08-17` can be made entirely of frames whose UTC
+    `DATE-OBS` is `2026-08-18`. Comparing that date to a stack's UTC `DATE` once
+    hid 202 unintegrated frames behind "up to date".
 
     A segment straddling the stack instant can't be split without per-frame
     timestamps; it counts as captured-since, so the backlog is surfaced rather

@@ -392,7 +392,7 @@ def test_mirrored_snapshots_stay_readable_beside_pooled_ones(tmp_path, monkeypat
 
 # ── format resolution ───────────────────────────────────────────────────────
 
-def test_format_defaults_to_mirrored_and_follows_the_destination(tmp_path, monkeypatch):
+def test_format_defaults_to_mirrored_and_stays_mirrored_on_a_mirrored_destination(tmp_path, monkeypatch):
     root = seed_root(tmp_path, monkeypatch)
     seed_capture(root)
     dest = tmp_path / "backups"
@@ -402,7 +402,8 @@ def test_format_defaults_to_mirrored_and_follows_the_destination(tmp_path, monke
     assert _snap(dest)["format"] == backup.FORMAT_MIRRORED
 
     # An unset preference on a destination that already holds mirrored snapshots
-    # keeps writing mirrored — the destination's own state is the first answer.
+    # keeps writing mirrored. The preference decides (formats.resolve_format), so
+    # this holds because the default preference and the destination agree.
     assert backup.detect_format(dest) == backup.FORMAT_MIRRORED
     assert backup.resolve_format(dest)[0] == backup.FORMAT_MIRRORED
 

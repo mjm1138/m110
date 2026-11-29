@@ -6,7 +6,10 @@ invariant is relaxed, precisely:
 
     Before:  no tool writes.
     Now:     no tool MODIFIES or DELETES anything. A tool may CREATE a new file,
-             only inside this outbox, subject to a quota.
+             inside this outbox, subject to a quota — or, with
+             `assistant_direct_save` on, a new field guide via `fieldguide.save`.
+
+(The canonical wording of that contract is in `registry.py`.)
 
 The property with actual value was never "zero bytes written" — it was "the
 assistant cannot damage or silently alter what you made". A brand-new file in a

@@ -11,8 +11,8 @@ and doesn't send your library anywhere on its own: the assistant you connect run
 on your machine and reads your files directly.
 
 > 🔒 **The assistant cannot change your library.** Every tool below is read-only
-> except one, and that one can only *create* a new file in a staging area you
-> approve. There is no path by which an assistant edits or deletes anything you
+> except that saving a plan and proposing a change can *create* a new file in a
+> staging area you approve. There is no path by which an assistant edits or deletes anything you
 > made. [More on this below](#what-it-can-and-cant-do).
 
 ## Contents
@@ -93,11 +93,11 @@ file, and M110's test suite proves it: the code that *does* write is in a separa
 module the server has no way to reach, and a test fails the build if that ever
 stops being true.
 
-**It can create one kind of thing: a new file, and only a plan.** The single
-exception to read-only is saving an observing plan. By default that lands in a
-staging area for you to accept (see [below](#reviewing-what-it-hands-you)); if you
-tick *Let the assistant save plans straight to `Plans/`* it goes there directly.
-Either way it can only ever **add** a file, in that one folder: if a plan of the
+**It can create new files, and only two kinds: a plan, or a proposal.** Saving an
+observing plan, and proposing a change, are the only exceptions to read-only. Both
+land in a staging area for you to review (see [below](#reviewing-what-it-hands-you));
+if you tick *Let the assistant save plans straight to `Plans/`*, a plan goes there
+directly instead. Either way it can only ever **add** a file: if a plan of the
 same name already exists, the new one is saved alongside it under a numbered name
 rather than replacing it.
 
@@ -140,7 +140,8 @@ reports the answer.
 ## Tools — what it can look at
 
 Nineteen operations, grouped by what you'd ask for. **Every one is read-only except
-*Save field guide***, which can only create a new file.
+*Save field guide* and the *Propose…* tools**, which can only create a new file in
+the staging area.
 
 ### Getting oriented
 

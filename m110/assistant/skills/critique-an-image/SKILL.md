@@ -87,5 +87,6 @@ and make every criticism actionable.
 ## Saving it
 
 You cannot write to the journal. Call `propose_journal_entry` with the critique
-formatted for the record — a dated heading, the grounding block, the findings —
-and show the user the `summary`, which is paste-ready for M110's Object Notes.
+formatted for the record — a dated heading, the grounding block, the findings.
+It stages the entry for the user to review and apply in M110; show them the
+`summary` too, which is paste-ready for Object Notes if they prefer.

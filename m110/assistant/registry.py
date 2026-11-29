@@ -4,10 +4,20 @@ This module imports neither MCP nor any LLM SDK. That is the point: the stdio
 MCP server, a future in-app transport, and any provider adapter all consume the
 same `Tool` objects, and `params` is already provider-neutral JSON Schema.
 
-Every registered tool is READ-ONLY or PLAN-ONLY. Nothing here may write to the
-data store or the content tree — see tests/test_assistant_readonly.py, which
-proves it three ways and is parametrized over the registry so a newly added
-tool cannot skip the check.
+The write contract — the one canonical statement; every other docstring and
+tool description points here:
+
+    No tool modifies or deletes anything. A tool may only CREATE a new file, in
+    exactly two ways: `outbox.write` (a staged artifact or proposal envelope —
+    create-only, contained, quota'd), or, only when the user has turned
+    `assistant_direct_save` on, `fieldguide.save` (a new guide in `Plans/`).
+    A staged item changes the store only when the user accepts it in the app
+    (`apply.py`, which nothing the server can reach imports).
+
+tests/test_assistant_registry.py proves it in three layers (store byte-identical
+outside the outbox, write-syscall interception, an AST scan of engine writers
+with the one `SANCTIONED_WRITES` carve-out), parametrized over the registry so a
+newly added tool cannot skip the check.
 """
 from __future__ import annotations
 
@@ -31,8 +41,9 @@ class StoreUnavailable(ToolError):
 
     An external client spawns this server with M110_DATA_ROOT pinned in its
     config; if that path is wrong, moved, or never bootstrapped, engine readers
-    raise bare FileNotFoundError. The server is read-only and must NOT call
-    `config.ensure_data_root()` to fix it (that writes), so tools surface this
+    raise bare FileNotFoundError. The server never writes the store (see the
+    write contract above) and must NOT call `config.ensure_data_root()` to fix
+    it (that writes), so tools surface this
     instead — the model can then tell the user what's actually wrong.
     """
 
@@ -41,7 +52,7 @@ class StoreUnavailable(ToolError):
 class Tool:
     name: str                        # snake_case, unique
     title: str                       # short human label
-    description: str                 # model-facing; states cost + read-only contract
+    description: str                 # model-facing; states cost + what it writes, if anything
     params: dict                     # JSON Schema (object, additionalProperties: false)
     fn: Callable[..., Any]
     cost: str = "instant"            # one of COSTS

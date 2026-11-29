@@ -85,6 +85,8 @@ set, say that what you are looking at was stretched by M110 for display. See the
 
 ## When the user asks you to change something
 
-You cannot. This server is read-only. Use `propose_weights`, `propose_pins`,
-`propose_integration_goal`, or `propose_journal_entry`, then show the user the proposal's `summary`, which
-carries the exact steps. Never imply a change has been made.
+You cannot change anything yourself. Use `propose_weights`, `propose_pins`,
+`propose_integration_goal`, or `propose_journal_entry`: each stages a proposal
+that M110 offers the user to review and apply. Show the user the proposal's
+`summary`, which also carries the steps to make the change by hand. Never imply
+a change has been made.

@@ -10,15 +10,17 @@ filesystem that can't hardlink, where mirrored silently stores a *full copy* of
 the library every night (issue #92) — and for offsite object storage, which has
 no concept of a link at all (#93).
 
-Resolution order, most specific first:
+Resolution order (`resolve_format`):
 
-1. **What the destination already holds.** State lives on the destination, so a
-   second machine reaches the same answer, and a destination never changes shape
-   under you.
-2. **The preference.**
+1. **Object storage** — pooled, forced: mirrored has no meaning there.
+2. **The preference** (the local slot's `format`) decides every new snapshot,
+   whatever the destination already holds; existing snapshots of either format
+   stay readable.
 3. **Unless the filesystem can't hardlink** — then pooled, necessarily. The
    caller persists that so the choice sticks (detect, don't ask — the same
-   instinct as `launch.find_app`).
+   instinct as `launch.find_app`). The hardlink check runs only while the
+   destination holds no snapshot yet; once one exists the preference is
+   returned unprobed.
 
 Both formats stay listable, verifiable and restorable at the same destination,
 always. Switching format never strands a backup you already have.
@@ -96,8 +98,8 @@ def resolve_format(destination, store_name: str | None = None, *,
     existing = detect_format(dest, store_name)
     if existing is not None:
         preferred = preferred_format()
-        # An explicit preference for the other format still wins for *new*
-        # snapshots; what's already there stays readable either way.
+        # The preference decides *new* snapshots; what's already there stays
+        # readable either way. (No hardlink probe on this path.)
         return (preferred, False) if preferred != existing else (existing, False)
 
     preferred = preferred_format()

@@ -1,10 +1,10 @@
 """Refresh the live data store: rescan FITS sessions, rebuild derived rollups.
 
-Faithful port of `rebuild.sh`'s scan + derive steps (it calls the same ported
-`scan_sessions` and `build_derived` code, so output is byte-identical). Image
-rendering (build_site) is NOT ported yet — hero/gallery thumbnails still come
-from the live generated `site/` until that step lands, so a brand-new object's
-images won't appear until the Astronomy `build_site` runs.
+`run_refresh` is the whole Sync, in-process: `catalog.add_captured_objects` →
+`catalog.prune_superseded_stubs` → `scan_sessions.scan` → `build_derived.compute`
+(in memory) → write `sessions.jsonl` + `derived/*.json` together →
+`build_images.render_images` (thumbnails, heroes, `images.json`). `rederive` is
+the derive step alone, from the sessions already on disk.
 """
 from __future__ import annotations
 

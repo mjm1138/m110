@@ -10,6 +10,16 @@ changes a **user** would notice, per release.
 
 ## [Unreleased]
 
+### Changed
+- **The assistant now tells you where its suggestions go.** It used to say a
+  proposed journal entry had to be pasted into Object Notes by hand, and that a
+  night plan could only be saved from the Planning page. In fact both wait for you
+  in M110's review prompt (or the assistant can save the plan for you). The
+  assistant's instructions and the [assistant guide](docs/assistant.md) now say so.
+- **[SECURITY.md](SECURITY.md) now mentions the cloud backup key.** It said M110
+  stores no credentials. If you set up an S3 backup, M110 keeps that destination's
+  secret key in your system keychain (never in settings), and the page now says so.
+
 ### Fixed
 - **A backup history could lose files when one backup's index couldn't be read.**
   With the pooled (deduplicated) backup format, the weekly cleanup of unused data

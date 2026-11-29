@@ -90,13 +90,16 @@ credential helper. M110 never sees, requests, or stores a token for it.
 
 ## Handling of secrets
 
-**M110 stores no credentials or tokens today.** There is no password, no API key,
-and no auth token anywhere in the data store or settings — the one remote target
-that exists delegates authentication to your own git setup, and the assistant
-delegates model access to your MCP client.
+**M110 stores one credential, and only if you set up a cloud (S3) backup:** that
+destination's secret access key, kept in the **OS-native secure store** via
+`keyring`, never in settings or the data store. The access key ID is kept in
+settings, because it identifies the key rather than unlocking it. Otherwise there
+is no password, no API key and no auth token anywhere in the data store or
+settings: publishing delegates authentication to your own git setup, and the
+assistant delegates model access to your MCP client.
 
-If a future publishing target requires M110 to hold a credential itself, it will
-be stored in the **OS-native secure store** (macOS Keychain, Windows Credential
+Any further credential M110 ever holds (for example a future publishing target)
+will be stored the same way, in the **OS-native secure store** (macOS Keychain, Windows Credential
 Manager, Linux Secret Service via `keyring`) rather than plaintext config, scoped
 to the minimum permission the target needs, and **never** written to the data
 store, logs (`~/.m110/logs/`), crash reports, or published output.

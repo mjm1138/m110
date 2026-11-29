@@ -1,9 +1,10 @@
 """The proposal envelope — how the assistant suggests a change it may not make.
 
-v1 is read-only: a proposal is returned as tool *output* and nothing is staged
-to disk. The envelope is nevertheless designed as the seam a later phase grows
-an apply path onto, because retrofitting provenance into a format already in use
-is a migration, and designing it in now costs one dict.
+A proposal is returned as tool *output* and, through `emit`, staged in the
+assistant outbox; the app offers it to the user and `apply.py` applies it on
+acceptance. No tool applies one (the write contract is in `registry.py`). The
+provenance below was designed in before the apply path existed, because
+retrofitting it into a format already in use is a migration.
 
 Two fields carry the weight:
 
@@ -14,7 +15,7 @@ between "the model says this will help" and "the engine computed this".
 `basis.store_state` fingerprints the data the proposal was reasoned over. By the
 time an apply path exists this sequence *will* happen: the user gets a proposal,
 goes and shoots for four hours, imports, refreshes, then clicks Apply. The apply
-path compares the fingerprint and either re-previews or refuses.
+path (`apply.py`) compares the fingerprint and either re-previews or refuses.
 
 `apply.safe_write` is the growth seam named in the plan. Only the
 allowlisted actions (`SAFE_WRITE_ACTIONS`) carry True; anything else can never be dispatched even if
@@ -121,12 +122,12 @@ def build(*, action: str, title: str, rationale: str, payload: dict,
             "requires_confirmation": True,
             "safe_write": action in SAFE_WRITE_ACTIONS,
         },
-        # v1 applies nothing. The user acts in the app, so every proposal must
-        # carry the literal steps — a proposal they can't act on is noise.
+        # No tool applies anything; the user accepts in the app, or acts by hand
+        # when staging failed — so every proposal carries the literal steps.
         "summary": summary,
         "how_to_apply": (
-            "M110's assistant server is read-only, so this has NOT been applied. "
-            "Show the user the summary above and let them make the change in the app."
+            "This has NOT been applied. Show the user the summary above and let "
+            "them make the change in the app."
         ),
     }
 

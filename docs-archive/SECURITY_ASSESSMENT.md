@@ -6,6 +6,13 @@ F1–F6 are retained below with their status. Companion to the user-facing
 [`SECURITY.md`](../SECURITY.md) (reporting policy). This document is the engineering
 assessment: attack surface, findings, pipeline, and tooling.*
 
+> **2026-11-29 — read §8 first.** The November 2026 readability audit found places
+> where this text no longer matches the code (v1.0.0-beta.1). The original text is
+> kept as the record; each contradicted claim carries an inline *[2026-11: see §8
+> Cn]* pointer, and **§8 — 2026-11 corrections** states what is true now. Where the
+> code lacks a property this document promises, §8 records it as a **known gap**
+> linked to its audit finding; the property is still wanted.
+
 **What changed since the last review:** the **assistant/MCP layer** (item 4 M0 + M0.5
 outbox) and the **sky map** landed, and **GitHub Pages publishing** shipped. Two of
 those move the threat model rather than merely extending it — for the first time
@@ -48,7 +55,7 @@ shown to a user who may act on it" is a new shape, and F7 addresses it.
 |---|---|---|
 | **Ingest** | the M110 code, `config.DATA_ROOT` | source folder names, **FITS headers**, file bytes, filenames, on-device sidecars |
 | **Network** | the user's request (Add-object, geocode, update-check, publish) | Simbad / Nominatim / GitHub API responses |
-| **Restore** | the snapshot manifest the user chose | file contents inside a snapshot |
+| **Restore** | the snapshot manifest the user chose | file contents inside a snapshot *[2026-11: see §8 C8.]* |
 | **Assistant** | the user's accept click in the app | **everything the model returns** — proposals, drafted artifacts, tool arguments; and any library text the model read to produce them |
 | **Publish** | the user's section/gallery/journal choices | — (outbound only; the risk is over-sharing, not input) |
 | **Pipeline** | the maintainer's commits | third-party deps, GitHub Actions, PyPI, **an unpinned git dependency (F8)** |
@@ -56,7 +63,7 @@ shown to a user who may act on it" is a new shape, and F7 addresses it.
 ### Explicitly out of scope (by design)
 No server, no auth, no multi-tenant data, **no secrets at rest** (the one remote
 publish target delegates auth to the user's own git; the assistant delegates model
-access to the user's MCP client — so M110 still holds no credential of any kind).
+access to the user's MCP client — so M110 still holds no credential of any kind). *[2026-11: see §8 C1.]*
 Signing/notarization of installers is deferred for the beta (a known, documented
 gap — see §5).
 
@@ -66,7 +73,7 @@ gap — see §5).
 
 ### 2.1 Network
 
-All user-initiated except the update check, all HTTPS.
+All user-initiated except the update check, all HTTPS. *[2026-11: see §8 C2.]*
 
 - `updates.py` → `api.github.com/repos/<fixed>/releases`, parsed with `json.loads`;
   version compare via `packaging`; **degrades silently** on any error. Response is
@@ -101,7 +108,7 @@ All user-initiated except the update check, all HTTPS.
 ### 2.2 Subprocess use
 
 The engine is free of `os.system` / `shell=True` / `eval` / `exec` / `pickle`. It does
-spawn processes in three places, all argument-vector form:
+spawn processes in three places, all argument-vector form: *[2026-11: see §8 C3.]*
 
 - `launch.py` — starts Siril / an external tool on a user-chosen working dir. On macOS
   via `/usr/bin/open -a <bundle> --args -d <dir>` (a signing-context requirement, see
@@ -113,7 +120,7 @@ spawn processes in three places, all argument-vector form:
   PATH directories has no need of. ✅ not a finding.
 
 Desktop "Open folder" / external links go through `QDesktopServices.openUrl` on
-app-controlled or user-chosen paths.
+app-controlled or user-chosen paths. *[2026-11: see §8 C3.]*
 
 ### 2.3 File parsing (still the largest untrusted-input surface)
 
@@ -135,7 +142,7 @@ started it, running as the same user. This is the single most important structur
 fact about the feature and it keeps the whole layer out of "network-reachable
 surface".
 
-**Read tools resolve by enumeration, not by path.** Reviewed specifically because
+**Read tools resolve by enumeration, not by path.** *[2026-11: see §8 C4.]* Reviewed specifically because
 model-supplied identifiers reaching a filesystem call is the obvious way this goes
 wrong, and it is consistently avoided:
 
@@ -152,7 +159,7 @@ step). ✅ built defensively.
 
 **The write boundary.** M0 was strictly read-only; M0.5 relaxed it precisely: no tool
 modifies or deletes anything, and a tool may **create** a file only inside
-`.m110_internal_data/assistant/outbox`. `outbox._resolved_within` resolves **then**
+`.m110_internal_data/assistant/outbox`. *[2026-11: see §8 C5.]* `outbox._resolved_within` resolves **then**
 checks containment (the correct order — checking first is how symlink escapes get
 through), `safe_name` discards any directory part rather than resolving it, and quotas
 (200 files / 2 MB each / 32 MB total) bound a looping model. Nothing in the outbox is
@@ -165,7 +172,7 @@ module in the package that calls engine writers, and nothing under `tools/`, nor
 `test_assistant_registry`. Applying a proposal re-runs its preview against the store
 *as it is now* and refuses on drift unless forced. The writable actions are an
 allowlist of five (`SAFE_WRITE_ACTIONS`), of which three have handlers today
-(`set_weights`, `set_pins`, `append_journal`). ✅ the read-only-server claim survives
+(`set_weights`, `set_pins`, `append_journal`). *[2026-11: see §8 C6.]* ✅ the read-only-server claim survives
 the outbox.
 
 **Input validation.** `registry._validate` is a hand-rolled subset of JSON Schema
@@ -174,7 +181,7 @@ every call before dispatch. Adequate for the authored schemas; `jsonschema` is i
 dev extra so tests assert the schemas are themselves legal. Worth remembering it is a
 *subset* — a future schema using a keyword it doesn't implement (`pattern`,
 `minLength`, nested `items`) would be silently unenforced. Not a finding today; a
-maintenance hazard worth a test if the schemas get richer.
+maintenance hazard worth a test if the schemas get richer. *[2026-11: see §8 C7.]*
 
 **Egress.** `serialize.py` is the one place engine values become JSON, and it
 deliberately strips absolute paths (store-relative or basename) so the user's home
@@ -193,7 +200,7 @@ appropriate care for touching a file M110 doesn't own.
 
 `backup.py` reads a per-snapshot JSON manifest and **byte-copies** files from the
 snapshot dir. It does **not** extract tar/zip archives, so the classic "zip-slip"
-extraction traversal doesn't apply. `restore_dialog` already gates on a
+extraction traversal doesn't apply. *[2026-11: see §8 C8.]* `restore_dialog` already gates on a
 create-vs-overwrite preview. `discard_holding` already refuses to delete paths outside
 `Inbox/` (there's a regression test). ✅ These were built defensively.
 
@@ -219,7 +226,7 @@ outbox, and cannot apply anything itself — `apply.py` is unreachable from the 
 the realistic worst case is **user deception**: a plausible-looking journal entry or
 pin the user approves without reading closely. A journal entry additionally *can* be
 published later, so injected markdown could carry an off-site link or image reference
-onto a public site — still only after two separate user actions.
+onto a public site — still only after two separate user actions. *[2026-11: see §8 C10.]*
 
 **Why Low and not higher:** it requires importing a crafted file *and* using the
 assistant *and* accepting the result, and the payoff is deception rather than access.
@@ -282,7 +289,7 @@ A bare `..` survives (writing one level above `Objects/`, still inside the data 
 and on **Windows** `\` is untouched — `..\..\x` is a working separator there, so the
 `/`-only replacement does not contain it.
 
-**Not currently reachable.** `propose_journal_entry` validates the slug against
+**Not currently reachable.** *[2026-11: see §8 C11.]* `propose_journal_entry` validates the slug against
 `catalog.load_library()` before the envelope is ever built, envelopes reach the outbox
 only through that tool, and library slugs themselves derive from folder names already
 reduced by F1's `_safe_segment`. So this is a **latent** gap, not a live traversal —
@@ -356,7 +363,7 @@ refresh/thumbnailing. A tiny crafted file can decode to gigapixels → memory
 exhaustion (DoS).
 **Fix:** set an explicit `Image.MAX_IMAGE_PIXELS = 300_000_000` (comfortably above any
 real astro frame/mosaic; Pillow raises past it, already caught by the surrounding
-`except`). *Now also covers the assistant's vision path, which reuses `_open_image`.*
+`except`). *Now also covers the assistant's vision path, which reuses `_open_image`.* *[2026-11: see §8 C9.]*
 
 ### F4 — CI workflow had no explicit `permissions` · **Low** · FIXED
 **Where:** `.github/workflows/ci.yml` set no `permissions:` block, so the job's
@@ -459,3 +466,149 @@ overkill for a solo Apache-2.0 project whose deps are all OSI-permissive).
    are carrying the whole design, and both are easy to erode by accident.
 9. Remote-publish credentials → OS keychain, never logs/reports (`SECURITY.md`
    pre-commits to this — hold the line).
+
+---
+
+## 8. 2026-11 corrections
+
+*Added 2026-11-29 against `main` at v1.0.0-beta.1, from the readability audit
+([`readability-2026-11/REPORT.md`](readability-2026-11/REPORT.md), findings R-X-12 and
+R-PROCESSING-6). This is not a fresh review: it corrects what §1–§4 say, and records
+where the code lacks a property they promise. A **known gap** is a property this
+document wants and the code does not yet have; it stays wanted. The §2.1 publish
+correction made on the same day is inline there (R-BACKUP-PUBLISH-2, fixed).*
+
+**C1 — §1 "no secrets at rest" (no longer true).** With a cloud backup destination
+configured, M110 holds one credential: the S3 **secret key**, in the OS keyring
+(`backup/backends/s3.py`), never in `settings.json`. The access key id is stored in
+settings as an identifier, not a secret. With neither set, boto3's own credential
+chain applies and M110 holds nothing. Handled in one place; the claim is corrected,
+not the code. (§7 item 9's "OS keychain, never logs/reports" now applies to this.)
+
+**C2 — §2.1 "all user-initiated except the update check" (incomplete).** Two more
+paths run without a per-action request:
+- **Name resolution on every Sync** (launch, focus, after import):
+  `catalog.add_captured_objects(resolve_coords=True)` resolves each new
+  off-catalog capture folder's name through astropy's CDS Sesame resolver
+  (`catalog._simbad_coords` → `SkyCoord.from_name`), sending that folder name to
+  CDS. It needs no `online` extra, and it sets the process-wide
+  `socket.setdefaulttimeout(10)` without restoring it. Not an injection surface,
+  but it contradicts the user-facing promise in `SECURITY.md` ("What leaves your
+  machine": lookups run only when you ask, "no background metadata queries").
+  **Known gap, pending a decision** on whether the lookup or the promise changes:
+  R-LIBRARY-04.
+- **Scheduled backups to an `s3://` destination** upload on a timer once the user
+  has configured the cloud slot (`backup/schedule.py`). User-configured, not
+  user-initiated per run; also missing from `SECURITY.md`'s network table.
+
+**C3 — §2.2 subprocess inventory (stale) and "Open folder goes through
+QDesktopServices" (partly true).** Every spawn site today, all argument-vector form
+(no `shell=True`, `os.system`, `eval`/`exec` or `pickle` anywhere in `m110/`):
+- `launch.py` and `publish/ghpages.py` — as described above.
+- **`stacking.py` (`m110-stack`; the assistant's `plan_stack` runs with
+  `deep_measure=False` and spawns nothing)** — `siril-cli` at three sites: `gaia_catalogue` (a probe),
+  `measure_fwhm_by_exposure`, and `run_siril` (the stack). Binary from `find_siril()`:
+  `launch.find_app("siril")` (the Settings › Tools override, then standard install
+  locations), preferring a `siril-cli` beside it, else `siril-cli` on PATH. The Siril
+  script goes in on stdin, env is `launch._child_env()`. The script interpolates file
+  names and paths inside double quotes (`load "<file>"`, `cd "<dir>"`, and whole-token
+  `"-dark=<path>"` via `_siril_opt`), so a file name containing `"` (or a newline)
+  breaks out of its script line. Ingested subs keep their source file names, which
+  come from an untrusted source (§1), and Siril 1.4's script language can do more
+  than stack (it can run Python scripts), so don't assume the worst case is a failed
+  command. **Not assessed here; open: R-PROCESSING-6** (reject such names in
+  `read_frames` / `measure_fwhm_by_exposure`, or accept it as a recorded limitation).
+- **`stackhammer.py` (`m110-stack --engine stackhammer`, the assistant's
+  `plan_stackhammer`)** — `_json_call` (`subprocess.run`, the binary's read-only
+  `settings`/`prepare`/`plan` subcommands with `--json`) and `execute` (`Popen`, the
+  run). Binary discovery (`find_binary`): the Settings › Tools override; then a
+  `STACKHAMMER_BINARY = "…"` line regex-read from the Stackhammer script installed in
+  Siril's `scripts/`; then `binary` in Siril's `stackhammer_script.json`; then
+  standard install places; then PATH. The two middle sources are **files another
+  program writes**, a new input to "what M110 executes". They are writable only by
+  the same user, so not a privilege boundary, but a reviewer should know they exist.
+  Env is `launch._child_env()`.
+- **UI, revealing a file or opening a folder:** `ui/widgets.reveal_in_manager` runs
+  `/usr/bin/open -R` (macOS, with `_child_env()`) or `explorer /select,<path>`
+  (Windows, inherited env — R-UI-SHELL-13). `ui/backup_pane._open_folder` and
+  `ui/publish_dialog._open_folder` run `open` / `os.startfile` / `xdg-open` with the
+  inherited env and swallow every error (R-UI-DIALOGS-08). All on app-controlled or
+  user-chosen paths. Only `widgets.open_in_default` goes through
+  `QDesktopServices.openUrl`.
+
+**C4 — §2.4 "read tools resolve by enumeration … no model-controlled
+arbitrary-file-read" (known gap).** `plan_stack` and `plan_stackhammer` (and the
+`job_dir` lookup behind `propose_stackhammer_preset`) join the model-supplied
+`target` into `config.siril_dir` / `lights_dir` / `target_dir` without checking it is
+an existing `Images/` child. An absolute path or `..` resolves outside the store, so
+the FITS header facts (exposures, nights, temperatures, frame counts) of any folder
+holding `lights/` or `siril/` go back to the model, and `plan_stackhammer` runs the
+binary's read-only subcommands on it. This is a bounded read of header facts, not
+arbitrary file contents, but it is the model-controlled path this section says does
+not exist. The filter argument *is* enumerated, and the apply side
+(`apply._preset_job_dir`) refuses such targets. **Known gap: R-X-3.**
+
+**C5 — §2.4 "a tool may create a file only inside the outbox" (known gap).** The
+canonical write contract is now stated once, in `m110/assistant/registry.py`'s
+docstring. It has a second creation path: with the `assistant_direct_save` setting
+on (off by default), `save_field_guide` writes straight into `Plans/` via
+`fieldguide.save`. Still create-only (a name clash gets a numbered name), but it
+bypasses the outbox's quotas and exclusive create (`fieldguide.save` checks
+`exists()`, then writes). The outbox README and the connect disclosure
+(`client_config.DISCLOSURE`) still say the outbox is the only place. **Known gap:
+R-ASSISTANT-PLANNING-4.** The §2.4 test layers sanction exactly this one call
+(`SANCTIONED_WRITES` in `tests/test_assistant_registry.py`).
+
+**C6 — §2.4 allowlist counts (stale).** `SAFE_WRITE_ACTIONS` now lists **seven**
+actions. `apply._HANDLERS` handles **five**: `set_weights`, `set_pins`,
+`append_journal`, `set_integration_goal` and `set_stackhammer_preset`. `set_strategy`
+and `save_field_guide` carry `safe_write: True` but have no handler, so `apply`
+refuses them ("doesn't know how to apply"). There is one dispatch table, not two.
+The handler strings in `SAFE_WRITE_ACTIONS` are documentation only (R-ASSISTANT-PLANNING-10).
+
+**C7 — §2.4 "`_validate` … not a finding today" (known gap).** The authored schemas
+already use keywords `_validate` does not enforce: `exclusiveMinimum` on
+`propose_integration_goal.minutes`, `minimum`/`maximum` on `number` (it enforces
+them only on `integer`), and constraints on nested object properties in
+`propose_weights`. Concretely, `minutes=0` or `-5` passes: the proposal previews a
+0-minute goal, and apply clears the goal back to the default instead. That is an
+integrity mismatch between preview and apply, not an escape. **Known gap:
+R-ASSISTANT-PLANNING-1.**
+
+**C8 — §2.5 Restore and the §1 trust table (known gap).** Restore is now the
+`backup/` package: mirrored and pooled formats, local and `s3://` destinations. Both
+formats join each manifest key to the restore target (`dst = dest_dir / rel` in
+`mirrored.py` and `pooled.py`; `os.path.join(out_dir, *rel.split("/"))` in the
+stdlib `restore.py` that `recovery.py` writes into the backup root) with **no
+containment check**. An absolute key or a `../` key escapes. `restore_into_store`
+targets `config.DATA_ROOT`. So this *is* the zip-slip shape, carried by the manifest
+rather than an archive. Under the trust table's "manifest trusted" assumption the gap
+is latent, but a shared NAS or a bucket with shared credentials widens who can write
+a manifest. **Known gap: R-BACKUP-PUBLISH-8.** The fix is F1's lesson, containment at
+the writer.
+
+**C9 — F3 decompression-bomb ceiling (misstated; the FIXED status overstates it).**
+Pillow's default `MAX_IMAGE_PIXELS` is **89,478,485** (~89 MP). Pillow *warns* above
+it and raises `DecompressionBombError` only above **2×**. So the default raised at
+~179 MP, and `build_images._open_image`'s `Image.MAX_IMAGE_PIXELS = 300_000_000`
+moved the error threshold *up* to 600 MP: a loosening, not a ceiling. It is also a
+process-global set only when `_open_image` first runs, so `webexport` and the export
+dialog decode under whichever limit is in force. FITS (`astropy`) and TIFF
+(`tifffile`) decodes have no pixel-count check at all. **Open: R-X-8.**
+
+**C10 — F7 impact ceiling (understated).** Published journal HTML is rendered with
+Python-Markdown, which passes raw inline and block HTML through, and both templates
+emit it with `|safe` (`publish/site.py`; `templates/object.html`,
+`templates/journal.html`). So an injected journal entry could put arbitrary HTML,
+including script, onto the published site, not only "an off-site link or image
+reference". It still takes two separate user actions (accept the entry, then
+publish). **Open: R-X-13.**
+
+**C11 — F9 reachability premise (weaker than stated).** "Envelopes reach the outbox
+only through that tool" holds for M110's own tools. But the outbox is a plain
+directory in the store, and the app offers whatever well-formed envelope it finds
+there. `apply`'s own preset handler treats the envelope as untrusted
+(`_preset_job_dir`, and its tests assert "apply does not trust the envelope"), while
+`_apply_append_journal` trusts its `slug`. Reaching F9 still requires writing into
+the user's store as that user, so it stays **Low · OPEN**, and §7 item 2 stands.
+Context: R-X-9.

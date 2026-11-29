@@ -189,7 +189,7 @@ def plan_stackhammer(target: str, filter: str | None = None,
         "and changing what was agreed. Only settings that differ from Stackhammer's "
         "defaults need to be in it. Checked against the installed Stackhammer. "
         "Does NOT apply anything and does NOT stack: the proposal waits in M110 for "
-        "the user to review. Seconds. Read-only."
+        "the user to review and apply. Seconds."
     ),
     params={
         "type": "object",

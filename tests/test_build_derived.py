@@ -587,10 +587,9 @@ def test_frames_shot_the_same_night_as_the_stack_are_backlog_not_history(
         tmp_path, monkeypatch):
     """The M16 case: 285 frames, 79 in the stack, reported "up to date".
 
-    `date` is the *observing night's label*, not a calendar day of the frames'
-    timestamps — subs shot after local midnight keep the previous evening's
-    label. So the night labelled 2026-08-17 is made entirely of frames stamped
-    2026-08-18, and truncating the stack's `DATE` to a day and asking
+    `date` is the subs' *local* calendar date, not the UTC day of the frames'
+    `DATE-OBS` — so an evening session dated 2026-08-17 (in a UTC-6 zone) is
+    made entirely of frames stamped 2026-08-18Z, and truncating the stack's `DATE` to a day and asking
     `date <= stack_date` filed all 202 of them as "present when stacked".
     Two wrong numbers followed: no backlog, and a 72% rejection rate that was
     really the backlog sitting in the denominator.
@@ -602,11 +601,11 @@ def test_frames_shot_the_same_night_as_the_stack_are_backlog_not_history(
     monkeypatch.setattr(config, "IMAGES_DIR", images)
 
     sessions = [
-        # Labelled the 16th; actually exposed in the small hours of the 17th.
+        # Dated the 16th (local evening); its UTC stamps fall on the 17th.
         _sess_obs("M16", "2026-08-16", 83,
                   "2026-08-17T04:14:46", "2026-08-17T04:59:21"),
-        # Labelled the 17th — the same *label* as the stack's date — but every
-        # frame is hours later than the stack, on the following calendar day.
+        # Dated the 17th — the same *date* as the stack's — but every frame
+        # is hours later than the stack, on the following UTC day.
         _sess_obs("M16", "2026-08-17", 202,
                   "2026-08-18T03:41:13", "2026-08-18T05:19:29"),
     ]
