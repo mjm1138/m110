@@ -269,7 +269,13 @@ def test_every_worker_dialog_drains_instead_of_bare_deletelater():
                              r"\(self[^)]*\):(.*?)(?=\n    def |\n\nclass |\Z)",
                              src, re.S):
             body = m.group(2)
-            if "drain_worker" not in body:
+            # The one exception: stopping a backup *probe* abandons it instead —
+            # it runs on a daemon thread, not a QThread, and waiting on a probe of
+            # a dead share froze the app (R-UI-DIALOGS-01).
+            ok = ("drain_worker" in body
+                  or (name, m.group(1)) == ("backup_pane", "_stop_probe")
+                  and "abandon_probe" in body)
+            if not ok:
                 offenders.append(f"{name}.{m.group(1)}")
     assert not offenders, (
         "these drop a QThread without going through widgets.drain_worker, which is "
