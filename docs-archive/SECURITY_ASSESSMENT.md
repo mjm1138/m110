@@ -297,6 +297,11 @@ there.
 from three cooperating modules. Add a test mirroring
 `test_apply_ops_refuses_writes_outside_the_store`.
 
+**Update 2026-11-29 (readability audit R-X-9):** `_apply_append_journal` now refuses a
+slug that isn't in the Library before writing, so a hand-edited or forged envelope no
+longer reaches the writer. The writer-side containment recommended above is still
+open.
+
 ### Dependency posture at this review
 
 `pip-audit` over the current dev environment: **no known vulnerabilities**. The

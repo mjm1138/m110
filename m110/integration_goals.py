@@ -39,7 +39,7 @@ SOURCE_USER, SOURCE_DEFAULT = "user", "default"
 
 # ── storage ──────────────────────────────────────────────────────────────────
 
-class GoalsFileUnreadable(ValueError):
+class GoalsFileUnreadable(tomlstr.StoreFileUnreadable):
     """`integration_goals.toml` exists but couldn't be read or parsed, so it must
     not be rewritten (that would drop every goal in it). The message is
     user-facing."""

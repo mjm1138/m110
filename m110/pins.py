@@ -15,9 +15,12 @@ out). Today's manual slice is simpler: pin = always shown, deprioritize = hidden
 """
 from __future__ import annotations
 
+import logging
 import tomllib
 
 from . import config, tomlstr
+
+_log = logging.getLogger("m110")
 
 PIN = "pin"
 DEPRIORITIZE = "deprioritize"
@@ -28,14 +31,16 @@ _LEGACY = {"mute": DEPRIORITIZE}
 
 def load() -> dict[str, str]:
     """The `{slug: "pin"|"deprioritize"}` map for the current store, tolerant of
-    absence / a malformed file (→ empty). Legacy ``"mute"`` values are mapped
-    forward; unknown state values are dropped."""
+    absence / a malformed file (→ empty, logged; `_write` then refuses to replace
+    it). Legacy ``"mute"`` values are mapped forward; unknown state values are
+    dropped."""
     path = config.PINS_TOML
     if path.is_file():
         try:
             with open(path, "rb") as f:
                 data = tomllib.load(f)
-        except (OSError, tomllib.TOMLDecodeError):
+        except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
+            _log.warning("%s", tomlstr.unreadable(path, exc))
             return {}
         pins = data.get("pins", {})
         if isinstance(pins, dict):
@@ -55,7 +60,8 @@ def get_state(slug: str) -> str | None:
 
 def set_state(slug: str, state: str | None) -> None:
     """Set `slug`'s override. ``None`` (or an unrecognized value) clears it.
-    Idempotent; rewrites the whole file preserving the other entries."""
+    Idempotent; rewrites the whole file preserving the other entries. Raises
+    `tomlstr.StoreFileUnreadable`, writing nothing, if pins.toml won't parse."""
     pins = load()
     if state in _VALID:
         pins[slug] = state
@@ -84,5 +90,4 @@ def _write(pins: dict[str, str]) -> None:
     for slug in sorted(pins):
         if pins[slug] in _VALID:
             lines.append(f"{_quote(slug)} = {_quote(pins[slug])}")
-    config.PINS_TOML.parent.mkdir(parents=True, exist_ok=True)
-    config.PINS_TOML.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    tomlstr.write_store(config.PINS_TOML, "\n".join(lines) + "\n")

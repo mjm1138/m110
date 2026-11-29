@@ -47,6 +47,17 @@ changes a **user** would notice, per release.
   so the app could open a fresh, empty library folder on the next launch. Settings
   are now saved one at a time and swapped in whole, and if the file can't be read
   M110 tells you and leaves it alone instead of overwriting it.
+- **A damaged goals, pins or telescope file could be replaced with a nearly empty
+  one.** If one of these files couldn't be read (a typo from hand-editing, say),
+  M110 treated it as empty, and the next change you made — pinning an object,
+  editing a goal list, naming a telescope, saving a site profile — rewrote it with
+  only that change, losing everything else in it. M110 now tells you which file
+  can't be read and leaves it alone until it's fixed. These files are also now
+  saved whole, so a crash mid-save can't leave half a file behind.
+- **Assistant suggestions are checked before they're applied.** A suggested pin or
+  journal note naming an object that isn't in your library is now refused, both
+  when the assistant proposes it and again when you accept it, instead of being
+  written as is.
 
 ### Security
 - **Publishing could delete or upload files that weren't part of your site.**

@@ -324,10 +324,11 @@ def format_site_toml(site: Site) -> str:
 
 
 def save_site(site: Site, name: str = DEFAULT_PROFILE) -> Path:
-    """Write ``<name>.toml`` under the store's profiles dir; returns its path."""
+    """Write ``<name>.toml`` under the store's profiles dir; returns its path.
+    Raises `tomlstr.StoreFileUnreadable`, writing nothing, over a profile that
+    won't parse: the form being saved can't have been loaded from it."""
     p = profile_path(name)
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(format_site_toml(site), encoding="utf-8")
+    tomlstr.write_store(p, format_site_toml(site))
     return p
 
 

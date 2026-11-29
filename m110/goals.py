@@ -30,10 +30,13 @@ un-noted, not-in-another-active-goal members from the Library. Qt-free.
 """
 from __future__ import annotations
 
+import logging
 import re
 import tomllib
 
 from . import config, catalog, tomlstr
+
+_log = logging.getLogger("m110")
 
 DEFAULT = ["messier"]
 
@@ -42,14 +45,15 @@ DEFAULT = ["messier"]
 
 def _load() -> dict:
     """Parsed goals.toml (`{active: [...], custom: [...]}`), tolerant of absence
-    / malformed files."""
+    / malformed files (→ empty, logged). A malformed file is never rewritten:
+    `_write` refuses with `tomlstr.StoreFileUnreadable` (R-X-5)."""
     path = config.GOALS_TOML
     if path.is_file():
         try:
             with open(path, "rb") as f:
                 return tomllib.load(f)
-        except (OSError, tomllib.TOMLDecodeError):
-            pass
+        except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
+            _log.warning("%s", tomlstr.unreadable(path, exc))
     return {}
 
 
@@ -286,9 +290,9 @@ def delete_custom_goal(gid: str) -> dict:
 
 def _write(active: list[str], custom: list[dict], scope: dict | None = None) -> None:
     """Rewrite goals.toml preserving the active set, the scopes (the file's, unless
-    `scope` replaces them) and the custom goals."""
+    `scope` replaces them) and the custom goals. Raises
+    `tomlstr.StoreFileUnreadable`, writing nothing, if the file there won't parse."""
     scope = scopes() if scope is None else scope
-    config.GOALS_TOML.parent.mkdir(parents=True, exist_ok=True)
     lines = ["# Active goals (catalogs / lists being tracked) for this store.",
              "active = [" + ", ".join(_q(i) for i in active) + "]\n"]
     if scope:
@@ -301,7 +305,7 @@ def _write(active: list[str], custom: list[dict], scope: dict | None = None) -> 
         lines.append("name = " + _q(c["name"]))
         mem = ", ".join(_q(s) for s in c["members"])
         lines.append("members = [" + mem + "]\n")
-    config.GOALS_TOML.write_text("\n".join(lines), encoding="utf-8")
+    tomlstr.write_store(config.GOALS_TOML, "\n".join(lines))
 
 
 def _q(s: str) -> str:

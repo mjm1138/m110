@@ -563,7 +563,7 @@ def _write_library(entries: dict[str, dict]) -> None:
                 continue
             lines.append(f"{k} = {_toml_value(v)}")
         lines.append("")
-    config.LIBRARY_TOML.write_text("\n".join(lines), encoding="utf-8")
+    tomlstr.write_store(config.LIBRARY_TOML, "\n".join(lines))
 
 
 def _simbad_coords(name: str):

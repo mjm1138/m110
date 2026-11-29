@@ -601,6 +601,14 @@ def test_propose_pins_rejects_contradictory_input(planned):
     assert "m13" in str(e.value)
 
 
+@pytest.mark.parametrize("arg", [{"pin": ["m31\nm33"]}, {"deprioritize": ["nope"]},
+                                 {"clear": ["never-pinned"]}])
+def test_propose_pins_rejects_slugs_that_name_no_object(planned, arg):
+    """R-X-9: as propose_journal_entry / propose_integration_goal already do."""
+    with pytest.raises(registry.ToolError, match="No object"):
+        call("propose_pins", rationale="x", **arg)
+
+
 def test_propose_pins_deprioritize_removes_from_the_ranking(planned):
     env = call("propose_pins", rationale="skip it", deprioritize=["m13"])
     assert all(r["slug"] != "m13" for r in env["preview"]["after"])

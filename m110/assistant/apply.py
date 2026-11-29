@@ -22,9 +22,9 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
 
-from m110 import (build_derived, config, fieldguide, integration_goals,
+from m110 import (build_derived, catalog, config, fieldguide, integration_goals,
                   objects as journals, pins, prioritize, roundtrip, siril,
-                  stackhammer)
+                  stackhammer, tomlstr)
 from m110.assistant import outbox, proposals
 
 
@@ -168,6 +168,19 @@ def _apply_set_weights(payload: dict) -> str:
 
 
 def _apply_set_pins(payload: dict) -> str:
+    # The envelope is a file an assistant wrote: check every slug names an object
+    # (or, to clear, an existing pin) before writing any of them (R-X-9).
+    groups = {k: payload.get(k) or [] for k in ("clear", "pin", "deprioritize")}
+    if not all(isinstance(v, list) and all(isinstance(s, str) for s in v)
+               for v in groups.values()):
+        raise ApplyError("The proposal's pin lists aren't lists of object names.")
+    known = set(catalog.load_library()) | set(catalog.load_reference())
+    current = pins.load()
+    unknown = sorted({s for s in groups["pin"] + groups["deprioritize"] if s not in known}
+                     | {s for s in groups["clear"] if s not in known and s not in current})
+    if unknown:
+        raise ApplyError(f"No object {', '.join(map(repr, unknown))} in this library; "
+                         "nothing was changed.")
     changed = 0
     for slug in payload.get("clear") or []:
         pins.set_state(slug, None)
@@ -185,6 +198,8 @@ def _apply_append_journal(payload: dict) -> str:
     slug = payload.get("slug")
     if not slug:
         raise ApplyError("The proposal names no object.")
+    if not isinstance(slug, str) or slug not in catalog.load_library():
+        raise ApplyError(f"No object {slug!r} in this library; nothing was written.")
     existing = journals.read_journal_text(slug)
     body = (payload.get("markdown") or "").rstrip() + "\n"
     sep = "" if existing.endswith("\n\n") or not existing else "\n"
@@ -285,7 +300,10 @@ def apply_proposal(name: str, *, force: bool = False) -> str:
             "Your library has changed since this was suggested — "
             f"{drift.describe()}. Review the updated preview before applying.")
 
-    result = handler(envelope.get("payload") or {})
+    try:
+        result = handler(envelope.get("payload") or {})
+    except tomlstr.StoreFileUnreadable as exc:     # a store file it must not rewrite
+        raise ApplyError(str(exc)) from exc
     outbox.discard(name)
     return result
 

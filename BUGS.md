@@ -1083,6 +1083,33 @@ dark from the 20 matching raw 30 s darks and calibrated with it.
   `::test_save_replaces_the_file_rather_than_truncating_it`,
   `test_backup_slots.py::test_concurrent_slot_updates_from_two_threads_both_land`.
 
+- [x] **The goals, pins, devices and site-profile stores rewrote a file they
+  couldn't parse** (done — readability audit R-X-5 / R-X-9 follow-up, 2026-11-29).
+  `goals._load`, `pins.load` and `devices.load_registry` read a malformed file as
+  empty and their whole-file writers (`goals._write`, `pins._write`,
+  `devices._write_registry`) then replaced it with only the new entry; a site profile
+  that failed to load left the editor showing the previous profile, which Save then
+  wrote over the broken one. Fix: one gated writer, `tomlstr.write_store` —
+  `check_rewritable` raises `tomlstr.StoreFileUnreadable` (writing nothing) for a file
+  that exists but won't parse, then temp file + `os.replace`, keeping the file's mode
+  — behind those three plus `planning_config.save_site` and `catalog._write_library`
+  (already strict via `load_library`; now atomic). The tolerant readers log.
+  `integration_goals.GoalsFileUnreadable` now subclasses `StoreFileUnreadable`, and
+  `apply.apply_proposal` turns any `StoreFileUnreadable` into an `ApplyError` (the item
+  stays queued). R-X-9: since `tomlstr`, a newline in a pin slug round-trips instead of
+  erasing every pin, but `propose_pins` still staged any string. It now rejects a slug
+  outside the Library ∪ bundled reference (clearing may also name an existing pin), and
+  `_apply_set_pins` re-checks every slug and type before writing any; `_apply_append_journal`
+  refuses a slug that isn't in the Library. Tests:
+  `test_tomlstr.py::test_a_malformed_store_file_is_never_overwritten`,
+  `::test_store_writes_land_by_replace_and_keep_permissions`,
+  `test_assistant_apply.py::test_apply_does_not_trust_a_pin_envelope`,
+  `::test_an_unreadable_pins_file_refuses_a_pin_proposal`,
+  `::test_apply_does_not_trust_a_journal_envelope`,
+  `test_assistant_tools.py::test_propose_pins_rejects_slugs_that_name_no_object`.
+  **Still open:** `_apply_set_weights` splats unknown weight keys into a `TypeError`
+  (fails closed, wrong message).
+
 - [ ] **Metadata enrichment: discoverability + smarter sources.** Today the offline
   reference fill is effectively automatic (a capture → `add_captured_objects` pulls full
   reference metadata), and online (Simbad) enrichment is a deliberate **explicit** action —

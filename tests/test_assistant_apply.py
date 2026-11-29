@@ -104,6 +104,64 @@ def test_applying_a_journal_proposal_appends_without_losing_existing_notes(store
     assert text.index("Existing note.") < text.index("A note.")
 
 
+def _forge(kind, payload):
+    """Stage a real proposal, then rewrite its payload as a hand-edited or
+    forged envelope would."""
+    _stage(kind)
+    name = outbox.items()[0].name
+    path = config.ASSISTANT_OUTBOX / name
+    data = json.loads(path.read_text())
+    data["payload"] = payload
+    path.write_text(json.dumps(data))
+    return name
+
+
+@pytest.mark.parametrize("payload", [
+    {"pin": ["m101\nm13"]},
+    {"pin": ["m101", "no-such-object"]},
+    {"deprioritize": ["../x"]},
+    {"clear": ["never-pinned"]},
+    {"pin": "m101"},
+    {"pin": [{"slug": "m101"}]},
+])
+def test_apply_does_not_trust_a_pin_envelope(store, payload):
+    """R-X-9: every slug is checked before any is written, so a crafted list
+    can't leave pins.toml half-changed or carrying a slug that names nothing."""
+    pins.set_state("m13", pins.DEPRIORITIZE)
+    before = config.PINS_TOML.read_bytes()
+    name = _forge("pins", payload)
+    with pytest.raises(apply_mod.ApplyError):
+        apply_mod.apply_proposal(name, force=True)
+    assert config.PINS_TOML.read_bytes() == before
+
+
+def test_a_pin_proposal_may_name_a_reference_object_outside_the_library(store):
+    """Uncaptured goal members rank (and can be pinned) without a Library entry."""
+    name = _forge("pins", {"pin": ["m13"]})
+    apply_mod.apply_proposal(name, force=True)
+    assert pins.get_state("m13") == "pin"
+
+
+def test_an_unreadable_pins_file_refuses_a_pin_proposal(store):
+    _stage("pins")
+    garbage = b'[pins]\n"m31" = "pin\n'
+    config.PINS_TOML.parent.mkdir(parents=True, exist_ok=True)
+    config.PINS_TOML.write_bytes(garbage)
+    with pytest.raises(apply_mod.ApplyError, match="pins.toml"):
+        apply_mod.apply_proposal(outbox.items()[0].name, force=True)
+    assert config.PINS_TOML.read_bytes() == garbage
+    assert outbox.count() == 1                      # still there to retry
+
+
+@pytest.mark.parametrize("slug", ["../../escape", "no-such-object", ["m101"]])
+def test_apply_does_not_trust_a_journal_envelope(store, slug):
+    name = _forge("journal", {"slug": slug, "markdown": "x"})
+    with pytest.raises(apply_mod.ApplyError):
+        apply_mod.apply_proposal(name, force=True)
+    assert not (config.OBJECTS_DIR.parent / "escape").exists()
+    assert not (config.OBJECTS_DIR / "no-such-object").exists()
+
+
 # ── drift: the reason basis.store_state exists ───────────────────────────────
 
 def test_drift_is_detected_when_the_ranking_is_recomputed(store):
