@@ -67,6 +67,14 @@ changes a **user** would notice, per release.
   would import, save notes or change the library waits until the file is fixed.
   Pins and library removals that can't be saved say so, and aren't added to
   Edit › Undo.
+- **A cloud restore could report success when nothing was restored.** If your
+  cloud credentials had expired or been revoked, or the provider refused or
+  throttled requests, restoring from a deduplicated backup finished with "Restored
+  0 file(s), skipped N existing", as if the files were already in place. Verifying
+  a backup during a network drop could likewise say files or the whole backup were
+  missing when they were only unreachable. Restore and Verify now stop with the
+  real error, and a restore tells you separately about any files the backup
+  doesn't contain.
 
 ### Security
 - **Publishing could delete or upload files that weren't part of your site.**

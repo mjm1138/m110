@@ -18,6 +18,7 @@ from .. import config
 from . import mirrored, pooled
 from .backends import backend_for
 from .destination import free_bytes, parse_destination, store_backup_root
+from .errors import BackupError
 from .options import SnapshotInfo
 
 log = logging.getLogger(__name__)
@@ -128,7 +129,10 @@ def _sweep_due(destination, store_name: str | None, pruned: bool) -> bool:
         return False
     if pruned:
         return True
-    state = pooled._read_state(backend_for(destination, store_name))
+    try:
+        state = pooled._read_state(backend_for(destination, store_name))
+    except BackupError:
+        return True                 # can't tell when it last ran; the sweep fails closed
     last = state.get("last_gc")
     if not last:
         return True
@@ -200,7 +204,10 @@ def sweep_objects(destination, store_name: str | None = None, *,
 
 
 def _stamp_gc(backend) -> None:
-    state = pooled._read_state(backend)
+    try:
+        state = pooled._read_state(backend)
+    except BackupError:
+        return                      # never rebuild the cache from nothing
     if not state:
         return
     state["last_gc"] = datetime.now().isoformat(timespec="seconds")

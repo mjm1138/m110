@@ -264,3 +264,64 @@ def test_an_upload_failure_stops_the_snapshot_before_the_manifest(tmp_path,
 
     assert not [k for k in cloud.objects if "/snapshots/" in k]
     assert backup.list_snapshots(DEST) == []
+
+
+# ── R-BACKUP-PUBLISH-5: only a real not-found means absent ──────────────────
+
+class ClientError(Exception):
+    """Named like botocore's: AccessDenied, ExpiredToken, SlowDown and 404s all
+    arrive as this one class, told apart only by the error code."""
+
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.response = {"Error": {"Code": code, "Message": f"{code} message"}}
+
+
+class NoSuchKey(ClientError):
+    pass
+
+
+@pytest.mark.parametrize("exc,absent", [
+    (ClientError("404"), True),
+    (ClientError("NoSuchKey"), True),
+    (NoSuchKey("NoSuchKey"), True),
+    (ClientError("AccessDenied"), False),
+    (ClientError("ExpiredToken"), False),
+    (ClientError("SlowDown"), False),
+])
+def test_only_not_found_maps_to_a_missing_key(exc, absent):
+    from m110.backup.backends.s3 import _read_error
+    err = _read_error("objects/ab/abc", exc)
+    if absent:
+        assert isinstance(err, KeyError)
+    else:
+        assert isinstance(err, backup.BackupDestinationError)
+        assert exc.response["Error"]["Code"] + " message" in str(err)
+
+
+def test_a_restore_with_revoked_credentials_fails_instead_of_skipping(
+        tmp_path, monkeypatch, cloud):
+    """It used to 'complete' with 0 written and 'skipped N existing'."""
+    _store(tmp_path, monkeypatch)
+    _snap()
+    snap = backup.list_snapshots(DEST)[0]
+
+    def denied(bucket, key, filename):
+        raise ClientError("AccessDenied")
+    monkeypatch.setattr(cloud, "download_file", denied)
+    out = tmp_path / "restored"
+    with pytest.raises(backup.BackupDestinationError, match="AccessDenied"):
+        backup.restore(snap, list(backup.snapshot_files(snap)), out)
+
+
+def test_verify_with_an_expired_token_does_not_blame_a_missing_manifest(
+        tmp_path, monkeypatch, cloud):
+    _store(tmp_path, monkeypatch)
+    _snap()
+    snap = backup.list_snapshots(DEST)[0]
+
+    def expired(*, Bucket, Key):
+        raise ClientError("ExpiredToken")
+    monkeypatch.setattr(cloud, "get_object", expired)
+    with pytest.raises(backup.BackupDestinationError, match="ExpiredToken"):
+        backup.verify(snap, deep=True)

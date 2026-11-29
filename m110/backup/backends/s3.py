@@ -355,15 +355,17 @@ class S3Backend(Backend):
 
 
 def _read_error(key: str, e: Exception) -> Exception:
-    """Missing keys surface as `KeyError` because that is what the format's
-    callers already handle — `pooled.restore` skips `(OSError, KeyError)` — so a
-    gap in the store degrades to a skipped file rather than a failed restore."""
+    """A missing key surfaces as `KeyError`, the backends' shared "absent".
+    **Only** a not-found does: botocore raises the one `ClientError` class for
+    AccessDenied, ExpiredToken and SlowDown too, and reading those as absent made
+    a restore with revoked credentials report "skipped N existing"
+    (R-BACKUP-PUBLISH-5). Everything else is a `BackupDestinationError`."""
     name = e.__class__.__name__
     code = ""
     resp = getattr(e, "response", None)
     if isinstance(resp, dict):
         code = str(resp.get("Error", {}).get("Code", ""))
-    if code in ("NoSuchKey", "404", "NotFound") or name in ("NoSuchKey", "ClientError"):
+    if code in ("NoSuchKey", "404", "NotFound") or name == "NoSuchKey":
         return KeyError(key)
     return BackupDestinationError(f"Read failed for {key}: {_reason(e)}")
 

@@ -1383,6 +1383,34 @@ dark from the 20 matching raw 30 s darks and calibrated with it.
   goes through `drain_worker`. Test:
   `test_ui_settings_window.py::test_switching_panes_or_hiding_never_waits_on_a_hung_probe`.
 
+- [x] **Backup reads treated "unreadable" as "absent"** (done — readability audit
+  R-BACKUP-PUBLISH-5 + -6, 2026-11-29). S3 `_read_error` mapped any exception named
+  `ClientError` to `KeyError` — botocore uses that one class for AccessDenied,
+  ExpiredToken and SlowDown too — and `pooled.restore` counted `(OSError, KeyError)`
+  as `skipped`, the same counter as "file already exists", so a restore with revoked
+  credentials "completed" with 0 written and "skipped N existing". In `pooled`,
+  `read_manifest` (→ `None`), `_read_state` (→ `{}`) and `_verify_deep` (→ "missing")
+  swallowed every error: verify blamed a missing manifest or objects for a network
+  blip, and restore of an unreadable manifest returned a normal `{written: 0, ...}`.
+  Fix: `_read_error` maps only NoSuchKey/404/NotFound (or the `NoSuchKey` class) to
+  `KeyError`. `pooled._get_or_none` is the one read: `KeyError`/`FileNotFoundError` →
+  absent, anything else → `BackupDestinationError`. `read_manifest` returns `None`
+  only for absent and raises for damaged; `verify`, `_verify_deep` and `restore` let
+  failures through, and `restore` reports objects the backup lacks in a new `missing`
+  list (the restore dialog says so) instead of `skipped`. `state.json` stays a cache:
+  damaged content reads as `{}` (logged); a failed read makes `list_snapshots` fall
+  back to manifests, and `_write_state`/`forget_snapshots`/`_stamp_gc` skip rather
+  than rebuild it from nothing. Mirrored restore unchanged. Tests:
+  `test_backup_cloud.py::test_only_not_found_maps_to_a_missing_key`,
+  `::test_a_restore_with_revoked_credentials_fails_instead_of_skipping`,
+  `::test_verify_with_an_expired_token_does_not_blame_a_missing_manifest`,
+  `test_backup_pooled.py::test_verify_reports_an_unreadable_manifest_as_unreadable`,
+  `::test_a_deep_verify_does_not_call_an_unreadable_object_missing`,
+  `::test_restore_of_an_unreadable_manifest_fails`,
+  `::test_restore_aborts_on_an_unreadable_object`,
+  `::test_restore_counts_a_missing_object_apart_from_an_existing_file`,
+  `::test_an_unreadable_state_cache_is_not_rebuilt_from_nothing`.
+
 - [x] **The pooled object sweep failed open on an unreadable manifest** (done —
   readability audit R-BACKUP-PUBLISH-1, 2026-11-29). `retention.sweep_objects` marked
   through `pooled.snapshot_files`, which reads via `read_manifest` — and that swallows
