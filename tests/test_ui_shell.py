@@ -740,7 +740,7 @@ def test_a_refused_pin_is_not_recorded_and_says_why(tmp_path, monkeypatch, qapp)
     garbage = b'[pins]\n"m31" = "pin\n'
     config.PINS_TOML.write_bytes(garbage)
     told = []
-    monkeypatch.setattr(undo, "tell_refused", told.append)
+    monkeypatch.setattr(undo, "tell_refused", lambda m, p=None: told.append((m, p)))
     stack = QUndoStack()
     monkeypatch.setattr(undo, "_STACK", stack)
     changed = []
@@ -749,7 +749,8 @@ def test_a_refused_pin_is_not_recorded_and_says_why(tmp_path, monkeypatch, qapp)
     assert config.PINS_TOML.read_bytes() == garbage
     assert stack.count() == 0 and not stack.canUndo()
     assert changed == []
-    assert told and "pins.toml" in told[0]
+    assert told and "pins.toml" in told[0][0]
+    assert told[0][1] == config.PINS_TOML              # the notice can reveal it
 
 
 def test_a_refused_library_removal_is_not_recorded(tmp_path, monkeypatch, qapp):
@@ -758,14 +759,15 @@ def test_a_refused_library_removal_is_not_recorded(tmp_path, monkeypatch, qapp):
     seed_root(tmp_path, monkeypatch)
     config.LIBRARY_TOML.write_text(_BROKEN_LIBRARY, encoding="utf-8")
     told = []
-    monkeypatch.setattr(undo, "tell_refused", told.append)
+    monkeypatch.setattr(undo, "tell_refused", lambda m, p=None: told.append((m, p)))
     stack = QUndoStack()
     monkeypatch.setattr(undo, "_STACK", stack)
     undo.run(undo.RemoveFromLibraryCommand("m31"))
     qapp.processEvents()
     assert config.LIBRARY_TOML.read_text(encoding="utf-8") == _BROKEN_LIBRARY
     assert stack.count() == 0
-    assert told and "library.toml" in told[0]
+    assert told and "library.toml" in told[0][0]
+    assert told[0][1] == config.LIBRARY_TOML
 
 
 def test_the_window_builds_with_an_unreadable_settings_file(tmp_path, monkeypatch, qapp):

@@ -46,7 +46,10 @@ changes a **user** would notice, per release.
   M110 read it as empty and the next save kept only the one setting being changed,
   so the app could open a fresh, empty library folder on the next launch. Settings
   are now saved one at a time and swapped in whole, and if the file can't be read
-  M110 tells you and leaves it alone instead of overwriting it.
+  M110 tells you and leaves it alone instead of overwriting it. The warning has a
+  **Reveal in Finder** button (the file is in a hidden folder) and explains that
+  deleting the file, rather than fixing it, resets every preference, including
+  which library folder M110 opens.
 - **A damaged goals, pins or telescope file could be replaced with a nearly empty
   one.** If one of these files couldn't be read (a typo from hand-editing, say),
   M110 treated it as empty, and the next change you made — pinning an object,

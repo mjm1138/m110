@@ -1077,7 +1077,12 @@ dark from the 20 matching raw 30 s darks and calibrated with it.
   across the read-modify-write, and lands by `mkstemp` + `os.replace`;
   `backup.slots.save_slot`/`update_slot` hold the same lock across their own read.
   `get_setting` stays tolerant but logs. Cross-process writers are not serialized
-  (only the GUI process writes). Tests:
+  (only the GUI process writes). The refusal notice says removing the file resets
+  every preference (incl. a custom data root) and offers Reveal: `SettingsUnreadable`
+  / `StoreFileUnreadable` carry `.path`, `error_report.store_file_path` (library →
+  `LIBRARY_TOML`) feeds `store_error_box`, which the undo refusal shares
+  (`test_error_report.py::test_the_store_notice_reveals_the_file_it_names`,
+  `::test_every_store_file_error_knows_its_file`). Tests:
   `test_config.py::test_concurrent_saves_keep_every_key`,
   `::test_save_refuses_to_overwrite_an_unparseable_file`,
   `::test_save_replaces_the_file_rather_than_truncating_it`,

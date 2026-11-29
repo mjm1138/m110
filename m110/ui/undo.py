@@ -33,12 +33,14 @@ _REFUSED = (catalog.LibraryParseError, tomlstr.StoreFileUnreadable)
 def _refused(cmd: QUndoCommand, exc: Exception) -> None:
     cmd.setObsolete(True)
     _log.warning("%s refused: %s", cmd.text(), exc)
-    QTimer.singleShot(0, lambda: tell_refused(str(exc)))   # never a modal mid-push
+    from m110.ui import error_report
+    path = error_report.store_file_path(exc)
+    QTimer.singleShot(0, lambda: tell_refused(str(exc), path))   # never a modal mid-push
 
 
-def tell_refused(message: str) -> None:
-    from PySide6.QtWidgets import QApplication, QMessageBox
-    QMessageBox.warning(QApplication.activeWindow(), "Couldn't save the change", message)
+def tell_refused(message: str, path=None) -> None:
+    from m110.ui import error_report
+    error_report.show_store_error(message, path, title="Couldn't save the change")
 
 
 def install(stack: QUndoStack | None) -> None:

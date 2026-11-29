@@ -767,7 +767,9 @@ On **cocoa**, against the test corpus.
       `pins.toml`; the file is byte-for-byte unchanged.
 - [ ] Truncate `~/.m110/settings.json` mid-line → launch, drag the sidebar edge → one
       plain "M110 couldn't save that" warning (not the crash dialog), not one per drag;
-      the file is unchanged.
+      the file is unchanged. The warning names the cost of removing the file (a custom
+      data folder is forgotten) and **Reveal in Finder** selects `settings.json` in
+      `~/.m110`; the pins/library warnings above reveal their file too.
 
 #### Add object / metadata enrichment (5c/5d)
 - [ ] **Add object…** (Library menu): type a name/designation (e.g. `NGC 6888`) → an

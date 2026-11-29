@@ -195,9 +195,12 @@ def test_save_refuses_to_overwrite_an_unparseable_file(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "SETTINGS_FILE", path)
     torn = b'{"data_root": "/Volumes/Astro/M110", "external_app_pa'
     path.write_bytes(torn)
-    with pytest.raises(config.SettingsUnreadable, match="settings file"):
+    with pytest.raises(config.SettingsUnreadable, match="settings file") as e:
         config.save_setting("x", 1)
     assert path.read_bytes() == torn
+    # the way out names its cost: removing the file forgets a custom data folder
+    assert str(path) in str(e.value) and "data folder" in str(e.value)
+    assert e.value.path == path                   # for the notice's Reveal button
     # readers still degrade to the default
     assert config.get_setting("data_root", "dflt") == "dflt"
 

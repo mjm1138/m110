@@ -39,14 +39,19 @@ def basic_string(s) -> str:
 class StoreFileUnreadable(ValueError):
     """A hand-written TOML store file exists but couldn't be read or parsed, so it
     must not be rewritten: its tolerant reader saw it as empty, and a whole-file
-    write built from that would drop everything in it. The message is user-facing."""
+    write built from that would drop everything in it. The message is user-facing;
+    ``path`` is the file, for a Reveal button."""
+
+    def __init__(self, message: str, path=None):
+        super().__init__(message)
+        self.path = path
 
 
 def unreadable(path, exc) -> StoreFileUnreadable:
     """The `StoreFileUnreadable` for `path`, with the reason and the way out."""
     return StoreFileUnreadable(
         f"Couldn't read {Path(path).name} ({path}): {exc}. Nothing was changed; "
-        "fix or remove the file and try again.")
+        "fix or remove the file and try again.", path)
 
 
 def check_rewritable(path) -> None:

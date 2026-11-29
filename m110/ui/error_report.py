@@ -153,7 +153,7 @@ class ErrorReportDialog(QDialog):
 class _Dispatcher(QObject):
     """Marshals a crash report from any thread onto the GUI thread (queued)."""
     show_requested = Signal(str)
-    notice_requested = Signal(str)
+    notice_requested = Signal(str, str)      # message, file path (or "")
 
     def __init__(self):
         super().__init__()
@@ -177,9 +177,39 @@ def is_store_file_error(exc: BaseException) -> bool:
                             tomlstr.StoreFileUnreadable))
 
 
-def show_store_error(message: str) -> None:
+def store_file_path(exc: BaseException):
+    """The file a store-file error is about, for the notice's Reveal button."""
+    from m110 import catalog
+    if isinstance(exc, catalog.LibraryParseError):
+        return config.LIBRARY_TOML
+    return getattr(exc, "path", None)
+
+
+def store_error_box(message: str, path=None, *,
+                    title: str = "M110 couldn't save that"):
+    """The warning for a refused store file, with a Reveal button when the file
+    is there to show (it's in hidden ``~/.m110`` for settings.json). Returns
+    ``(box, reveal_button_or_None)``; `show_store_error` runs it."""
+    from pathlib import Path
     from PySide6.QtWidgets import QMessageBox
-    QMessageBox.warning(QApplication.activeWindow(), "M110 couldn't save that", message)
+    from m110.ui import widgets
+    box = QMessageBox(QApplication.activeWindow())
+    box.setIcon(QMessageBox.Warning)
+    box.setWindowTitle(title)
+    box.setText(message)
+    reveal = None
+    if path and Path(path).exists():
+        reveal = box.addButton(widgets.reveal_label(), QMessageBox.ActionRole)
+        reveal.clicked.connect(lambda: widgets.reveal_in_manager(path))
+    box.addButton(QMessageBox.Ok)
+    return box, reveal
+
+
+def show_store_error(message: str, path=None, *,
+                     title: str = "M110 couldn't save that") -> None:
+    box, _reveal = store_error_box(message, path or None, title=title)
+    box.exec()
+    box.deleteLater()
 
 
 def _show_crash_dialog(report: str):
@@ -206,7 +236,8 @@ def handle_exception(exctype, value, tb, *, thread_name: str | None = None) -> s
         _log.warning("Refused: %s", msg)
         if _dispatcher is not None and msg not in _told_store_errors:
             _told_store_errors.add(msg)
-            _dispatcher.notice_requested.emit(msg)      # queued: never mid-handler
+            path = store_file_path(value)
+            _dispatcher.notice_requested.emit(msg, str(path or ""))  # queued: never mid-handler
         return msg
     where = f" (thread {thread_name})" if thread_name else ""
     _log.critical("Uncaught exception%s", where, exc_info=(exctype, value, tb))

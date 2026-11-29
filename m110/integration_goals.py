@@ -67,7 +67,8 @@ def _load_for_write() -> dict[str, dict[str, dict]]:
     except (OSError, tomllib.TOMLDecodeError) as exc:
         raise GoalsFileUnreadable(
             f"Couldn't read the integration goals file ({path}): {exc}. "
-            "Nothing was changed; fix or remove the file and try again.") from exc
+            "Nothing was changed; fix or remove the file and try again.",
+            path) from exc
     out: dict[str, dict[str, dict]] = {}
     table = data.get("goals", {})
     if not isinstance(table, dict):

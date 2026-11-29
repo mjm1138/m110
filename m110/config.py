@@ -112,7 +112,11 @@ mask_narrowband = ""         # softer floor for ON/LP (narrowband) filters
 class SettingsUnreadable(ValueError):
     """`settings.json` exists but couldn't be read or parsed, so it must not be
     rewritten: a save starting from ``{}`` would drop every other preference
-    (R-X-1). The message is user-facing."""
+    (R-X-1). The message is user-facing; ``path`` is the file, for a Reveal button."""
+
+    def __init__(self, message: str, path=None):
+        super().__init__(message)
+        self.path = path
 
 
 # Serializes every read-modify-write of settings.json in this process. The GUI
@@ -132,19 +136,21 @@ def _read_settings_strict() -> dict:
     except FileNotFoundError:
         return {}
     except (OSError, UnicodeDecodeError) as exc:
-        raise SettingsUnreadable(_unreadable_msg(exc)) from exc
+        raise SettingsUnreadable(_unreadable_msg(exc), SETTINGS_FILE) from exc
     try:
         data = json.loads(text)
     except ValueError as exc:
-        raise SettingsUnreadable(_unreadable_msg(exc)) from exc
+        raise SettingsUnreadable(_unreadable_msg(exc), SETTINGS_FILE) from exc
     if not isinstance(data, dict):
-        raise SettingsUnreadable(_unreadable_msg("not a JSON object"))
+        raise SettingsUnreadable(_unreadable_msg("not a JSON object"), SETTINGS_FILE)
     return data
 
 
 def _unreadable_msg(why) -> str:
     return (f"Couldn't read M110's settings file ({SETTINGS_FILE}): {why}. "
-            "Nothing was saved; fix or remove the file, then try again.")
+            "Nothing was saved; fix the file, then try again. Removing it instead "
+            "resets every preference to its default — including a custom data "
+            "folder, so M110 would open the default one at the next launch.")
 
 
 def _read_settings() -> dict:
