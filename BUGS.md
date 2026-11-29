@@ -1298,6 +1298,18 @@ dark from the 20 matching raw 30 s darks and calibrated with it.
 
 ## Backup & restore  *(→ ROADMAP item 10)*
 
+- [x] **Stopping a hung destination probe froze the GUI** (done — readability audit
+  R-UI-DIALOGS-01, 2026-11-29). `_SlotPanel._stop_probe` was `drain_worker(...)`, an
+  untimed `QThread.wait()`, and `_ProbeWorker` had no cancel; it ran from
+  `_refresh_status` (retyping), `SettingsWindow.show_pane` (leaving Backup),
+  `hideEvent` and `closeEvent`, so a probe stuck on a dead SMB mount hung the app — the
+  #92 freeze again. Fix: `_ProbeWorker` runs on a daemon `threading.Thread` (a running
+  QThread can be neither waited on nor destroyed); `abandon_probe` disconnects it and
+  parks it unparented in `_ABANDONED_PROBES` until its thread ends; a late result from
+  an abandoned probe is cached but never drains the current one. Drain-on-finish still
+  goes through `drain_worker`. Test:
+  `test_ui_settings_window.py::test_switching_panes_or_hiding_never_waits_on_a_hung_probe`.
+
 - [x] **The pooled object sweep failed open on an unreadable manifest** (done —
   readability audit R-BACKUP-PUBLISH-1, 2026-11-29). `retention.sweep_objects` marked
   through `pooled.snapshot_files`, which reads via `read_manifest` — and that swallows

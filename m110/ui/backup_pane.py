@@ -23,7 +23,7 @@ import threading
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QThread, Signal
+from PySide6.QtCore import QObject, Qt, QThread, Signal
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog,
     QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QMessageBox,
@@ -84,27 +84,74 @@ def _ago(when: datetime, now: datetime | None = None) -> str:
     return f"on {when:%Y-%m-%d}"
 
 
-class _ProbeWorker(QThread):
+class _ProbeWorker(QObject):
     """Inspect a destination off the GUI thread.
 
     `backup.probe_destination` stats the volume, link-probes the filesystem and
     reads every existing manifest — seconds on a slow share, and indefinite on a
     dead SMB mount. Running it inline (as the status line used to, on every
-    keystroke) froze the dialog."""
+    keystroke) froze the dialog.
+
+    It runs on a **daemon Python thread**, not a `QThread`, because a hung probe
+    can't be cancelled — so stopping one has to mean *abandoning* it
+    (`abandon_probe`). A running `QThread` can be neither waited on (that froze the
+    app: R-UI-DIALOGS-01) nor destroyed (a qFatal); a daemon thread can simply be
+    left to finish, or to die with the process. `isRunning`/`wait` keep it
+    drainable through `widgets.drain_worker` on the finish path."""
     probed = Signal(object)     # backup.DestinationInfo
 
     def __init__(self, dest: str, parent=None):
         super().__init__(parent)
         self._dest = dest
+        self._thread = threading.Thread(target=self.run, name="m110-backup-probe",
+                                        daemon=True)
+
+    def start(self):
+        self._thread.start()
+
+    def isRunning(self) -> bool:
+        return self._thread.is_alive()
+
+    def wait(self, msecs: int | None = None) -> bool:
+        self._thread.join(None if msecs is None else msecs / 1000)
+        return not self._thread.is_alive()
 
     def run(self):
         try:
-            self.probed.emit(backup.probe_destination(self._dest))
+            info = backup.probe_destination(self._dest)
         except Exception as exc:  # pragma: no cover - defensive
-            self.probed.emit(backup.DestinationInfo(
+            info = backup.DestinationInfo(
                 path=None, exists=False, writable=False, hardlinks=False,
                 free_bytes=None, snapshot_count=0, destination=self._dest,
-                error=f"{type(exc).__name__}: {exc}"))
+                error=f"{type(exc).__name__}: {exc}")
+        try:
+            self.probed.emit(info)
+        except RuntimeError:        # pragma: no cover - deleted at interpreter exit
+            pass
+
+
+# Probes abandoned mid-flight, held (unparented) until their thread ends so their
+# QObject is never deleted under a thread that may still emit. Pruned from the GUI
+# thread whenever another is abandoned.
+_ABANDONED_PROBES: list[_ProbeWorker] = []
+
+
+def abandon_probe(worker: _ProbeWorker | None) -> None:
+    """Stop listening to `worker` and let it finish on its own — never blocks.
+    Returns None, like `drain_worker`, so a caller clears its reference in one line."""
+    _ABANDONED_PROBES[:] = [w for w in _ABANDONED_PROBES if w.isRunning()]
+    if worker is None:
+        return None
+    try:
+        worker.probed.disconnect()
+    except (RuntimeError, TypeError):
+        pass                        # nothing connected
+    if worker.isRunning():
+        worker.setParent(None)      # outlives the panel that started it
+        _ABANDONED_PROBES.append(worker)
+    else:
+        worker.deleteLater()
+    return None
 
 
 class _BackupWorker(QThread):
@@ -509,9 +556,9 @@ class _SlotPanel(QWidget):
             return
         self._status.setText("Checking destination…")
         self._stop_probe()
-        self._probe_worker = _ProbeWorker(dest, self)
-        self._probe_worker.probed.connect(self._on_probed)
-        self._probe_worker.start()
+        worker = self._probe_worker = _ProbeWorker(dest, self)
+        worker.probed.connect(lambda info, w=worker: self._on_probed(info, w))
+        worker.start()
 
     # ---- format ----
     def _current_format(self) -> str:
@@ -553,11 +600,14 @@ class _SlotPanel(QWidget):
                 f"{backup.FORMAT_LABELS[info.detected_format].lower()}; those stay "
                 "restorable either way.")
 
-    def _on_probed(self, info):
+    def _on_probed(self, info, worker=None):
         # Keyed on the destination *string*, not `info.path` — a cloud destination
         # has no path, and `str(None)` would collapse every bucket to one cache key.
         self._probe_cache[info.destination] = info
-        self._finish_probe()
+        # A result queued just before its probe was abandoned may still arrive;
+        # draining then would wait on the *current* probe, which may be hung.
+        if worker is None or worker is self._probe_worker:
+            self._finish_probe()
         if info.destination == self.destination():
             self._show_destination(info)
             if info.exists and info.writable:
@@ -758,7 +808,8 @@ class _SlotPanel(QWidget):
         self._probe_worker = drain_worker(self._probe_worker)
 
     def _stop_probe(self):
-        self._probe_worker = drain_worker(self._probe_worker)
+        # Never wait: a probe of a dead mount may never return (R-UI-DIALOGS-01).
+        self._probe_worker = abandon_probe(self._probe_worker)
 
     def _finish_worker(self):
         self._worker = drain_worker(self._worker)
@@ -917,6 +968,7 @@ class BackupPane(QWidget):
 
     # ---- teardown ----
     def stop_probes(self):
+        """Abandon any in-flight destination probe. Returns at once."""
         for panel in self._panels.values():
             panel._stop_probe()
 

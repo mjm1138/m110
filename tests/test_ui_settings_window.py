@@ -278,3 +278,62 @@ def test_the_backup_nudge_opens_backup_settings(qapp, monkeypatch):
         win.close()
         win.deleteLater()
         qapp.processEvents()
+
+
+# ── a hung destination probe never freezes the window (R-UI-DIALOGS-01) ──────
+
+def test_switching_panes_or_hiding_never_waits_on_a_hung_probe(tmp_path, monkeypatch,
+                                                              qapp):
+    """`stop_probes()` used to *join* the probe thread on the GUI thread, and a
+    probe of a dead SMB mount never returns — so switching panes, hiding or
+    closing Settings froze the app. The fake probe blocks for at most 5 s, so the
+    old behaviour fails on timing instead of hanging the suite."""
+    import threading
+    import time
+    from m110.ui import backup_pane
+
+    release = threading.Event()
+    started = threading.Event()
+
+    def hung_probe(dest):
+        started.set()
+        release.wait(5)
+        return backup.DestinationInfo(
+            path=None, exists=False, writable=False, hardlinks=False,
+            free_bytes=None, snapshot_count=0, destination=str(dest),
+            error="late")
+    monkeypatch.setattr(backup, "probe_destination", hung_probe)
+
+    dest = tmp_path / "dead-share"
+    dest.mkdir()
+    w = _settings(pane="backup")
+    try:
+        w.show()
+        panel = w._backup._local
+        panel._dest.setText(str(dest))
+        panel._refresh_status()
+        assert started.wait(2)
+        first = panel._probe_worker
+
+        t0 = time.monotonic()
+        panel._dest.setText(str(dest) + "-2")      # retype: re-probe, don't wait
+        panel._refresh_status()
+        w.show_pane("general")
+        w.hide()
+        w._backup.teardown()
+        assert time.monotonic() - t0 < 1.0
+        assert panel._probe_worker is None
+        assert first in backup_pane._ABANDONED_PROBES
+
+        # The abandoned threads finish on their own; nothing is left running,
+        # and their late results never reach the panel.
+        release.set()
+        for wk in list(backup_pane._ABANDONED_PROBES):
+            assert wk.wait(3000)
+        qapp.processEvents()
+        assert panel._probe_worker is None
+        backup_pane.abandon_probe(None)            # prunes finished probes
+        assert backup_pane._ABANDONED_PROBES == []
+    finally:
+        release.set()
+        _close(w, qapp)

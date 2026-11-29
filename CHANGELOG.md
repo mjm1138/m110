@@ -34,6 +34,11 @@ changes a **user** would notice, per release.
   parent already had a folder named `process` with your own files in it, it was
   deleted along with Siril's scratch files after a successful stack. M110 now
   leaves a `process` folder it didn't create in place and says so.
+- **Settings no longer freezes M110 when a backup drive stops responding.** If
+  the backup destination was on a network share that had gone unresponsive,
+  retyping the destination, switching to another Settings pane, or closing or
+  minimising the Settings window made the whole app hang until the share came
+  back, which might be never. M110 now stops waiting for that check straight away.
 
 ### Security
 - **Publishing could delete or upload files that weren't part of your site.**

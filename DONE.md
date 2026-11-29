@@ -929,7 +929,7 @@ floating tab selector and Restore… / Close / (disabled) Save.
     (then cleared). `_commit_destination`: empty → never erases; wrong slot or
     malformed bucket → status line, not saved; unchanged → no write (round-trips
     byte-identical). `persist()` stays as Back Up Now's write-everything step.
-  - Teardown: probes stop when the window hides; workers stop when it closes.
+  - Teardown: probes stop when the window hides; workers stop when it closes. *(2026-11-29, R-UI-DIALOGS-01: "stop" means abandon — `backup_pane.abandon_probe`, a daemon-thread probe that is never waited on — because the old `drain_worker` join hung the GUI on a dead mount.)*
 - **Menus:** File › **Back Up Now** (`_back_up_now`) queues `configured_slots()`
   into the same `_backup_queue` / `_BackupBgWorker` as the automatic backups
   (status-bar reporting). Already running → a status note; none configured → it

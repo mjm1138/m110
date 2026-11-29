@@ -207,7 +207,8 @@ class SettingsWindow(QWidget):
         self._theme_combo.blockSignals(blocked)
 
     def hideEvent(self, event):
-        # A probe of a slow share mustn't keep running for a window nobody sees.
+        # Nobody needs a probe result for a hidden window. Abandons it rather than
+        # waiting: a probe of a dead share may never return.
         self._backup.stop_probes()
         super().hideEvent(event)
 

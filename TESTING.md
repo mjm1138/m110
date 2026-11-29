@@ -1485,6 +1485,12 @@ A normal folder for Local and MinIO (§2.5b) for Cloud covers all of this.
       (or tick **Exclude all journal notes**) → its notes are absent from the site.
 - [ ] **Deps-missing path:** with the `publish` extra uninstalled, Publish shows a
       clear "pip install 'm110[publish]'" message (no crash).
+- [ ] **Folder ownership (R-BACKUP-PUBLISH-2):** point the output at a folder that
+      already holds an unrelated file (e.g. `notes.txt`) → Publish refuses with
+      "already has files M110 didn't put there", writing nothing. Publish to an empty
+      folder, then drop `notes.txt` and `img/mine.jpg` into it and re-publish with
+      fewer sections → both survive, the unchecked page is removed, and a GitHub Pages
+      deploy of that folder doesn't contain them. A `.m110-site.json` sits in the folder.
 
 #### GitHub Pages deploy (BUGS #27a)  ⚙ *(git deploy automated against a local bare repo — `test_publish_ghpages.py`)*
 > Needs `git` on PATH and a **real GitHub repo you own** with push access via your
