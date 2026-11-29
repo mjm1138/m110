@@ -35,6 +35,21 @@ changes a **user** would notice, per release.
   deleted along with Siril's scratch files after a successful stack. M110 now
   leaves a `process` folder it didn't create in place and says so.
 
+### Security
+- **Publishing could delete or upload files that weren't part of your site.**
+  Publishing assumed the site folder you picked held nothing but M110's own
+  output. If you chose a folder that already had other files in it, such as
+  Documents or an existing website folder, two things could happen. Re-publishing
+  deleted files of yours inside its `img` and `objects` subfolders, permanently,
+  not to the Trash. And with **Deploy to GitHub Pages** on, *every* file in the
+  folder was pushed to your GitHub repository, which is public unless you made it
+  private. Nothing outside the chosen folder was affected, and the default
+  folder (`~/Documents/M110 Site`) was safe unless you added files to it. M110 now
+  keeps a list of the files it wrote, and only ever removes or uploads those. It
+  also refuses to publish into a folder that already has files it didn't create.
+  A folder you've published to before keeps working. Details in
+  [`docs-archive/SECURITY_ASSESSMENT.md`](docs-archive/SECURITY_ASSESSMENT.md) §2.1.
+
 ## [1.0.0-beta.1] - 2026-11-23
 
 ### Changed

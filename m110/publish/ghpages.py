@@ -15,6 +15,10 @@ Two deploy modes trade repo size against upload time:
   are a fraction of the site once it's up (web derivatives are content-hashed,
   so an unchanged image is literally the same blob), at the cost of a history
   that accumulates every superseded image forever.
+
+Either way the commit holds **only the files the renderer recorded** in the
+folder's `site.MANIFEST_NAME` (plus `.nojekyll`), never everything in the folder:
+the user picks the folder, and nothing else in it is M110's to publish.
 """
 from __future__ import annotations
 
@@ -193,6 +197,12 @@ def deploy(site_dir: Path, repo: str, branch: str = DEFAULT_BRANCH, *,
     if not (site_dir / "index.html").exists():
         raise PublishError(
             f"No rendered site found at {site_dir} (missing index.html).")
+    owned = site.read_manifest(site_dir)
+    if owned is None:
+        raise PublishError(
+            f"{site_dir} has no record of the files M110 rendered there "
+            f"({site.MANIFEST_NAME}). Publish the site to this folder first.")
+    owned = sorted(f for f in owned if (site_dir / f).is_file())
 
     # GitHub Pages runs Jekyll unless told not to; .nojekyll keeps it serving
     # the files exactly as rendered (ghp-import -n).
@@ -240,7 +250,14 @@ def deploy(site_dir: Path, repo: str, branch: str = DEFAULT_BRANCH, *,
             raise PublishError("Cancelled.")
         if status:
             status("Preparing deploy…")
-        _run_git([*git_dir, "add", "-A"], action="stage the site")
+        # Only what the renderer wrote — never `add -A`, which would publish
+        # whatever else sits in a folder the user chose (R-BACKUP-PUBLISH-2).
+        pathspecs = Path(tmp) / "pathspecs"
+        pathspecs.write_bytes(b"".join(
+            f.encode("utf-8") + b"\0" for f in [*owned, ".nojekyll"]))
+        _run_git(["--literal-pathspecs", *git_dir, "add", "-f",
+                  f"--pathspec-from-file={pathspecs}", "--pathspec-file-nul"],
+                 action="stage the site")
         # --allow-empty: an unchanged incremental re-publish is a no-op commit,
         # not an error.
         _run_git([*git_dir, "commit", "-q", "--allow-empty", "-m",

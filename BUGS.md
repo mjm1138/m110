@@ -1266,6 +1266,18 @@ dark from the 20 matching raw 30 s darks and calibrated with it.
 
 ## Publishing  *(→ ROADMAP item 8)*
 
+- [x] **Publish assumed it owned the user-chosen output folder** (done — readability
+  audit R-BACKUP-PUBLISH-2, 2026-11-29). `site._sweep_stale` unlinked every file under
+  `<out>/img/**` and `<out>/objects/**` the render didn't emit, and `ghpages.deploy`
+  staged with `add -A`, so unrelated files in the folder were deleted or force-pushed
+  to the Pages repo. Fix: `.m110-site.json` manifest (`site.read_manifest` /
+  `write_manifest`), sweep = previous manifest − emitted (paths escaping the folder
+  dropped), deploy stages only manifest files + `.nojekyll`, `_claim_output_dir`
+  refuses a non-empty folder with no manifest unless its `index.html` carries the
+  "Built with M110" footer (pre-manifest folders keep working, sweep nothing once).
+  Tests: `test_publish_site.py` (ownership block), `test_publish_ghpages.py::
+  test_deploy_pushes_only_what_m110_rendered`, `::test_deploy_refuses_a_folder_m110_has_no_record_of`.
+
 - [~] **#27 — Publishing follow-ups** (8a landed — local static-site export). Targets/
   refinements that build on the `publish/` engine + registry: (a) ✅ **GitHub Pages
   deploy** *(done 2026-07-15, `feature/publish-ghpages` — see DONE.md)*: system-git
