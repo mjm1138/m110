@@ -4068,6 +4068,24 @@ control.
   of the live store: quit at any point of a sync now returns in ≤0.5 s, and a full
   sync's output is byte-identical to the old path. A cancelled worker emits nothing,
   so `_stop_worker` resets `_refreshing` itself.
+- **Unreadable is not absent (readability audit, 2026-11-29: R-X-1, R-X-5, R-X-9,
+  R-UI-SHELL-5, R-BACKUP-PUBLISH-5/-6).** The fail-open idiom — `try: read except
+  Exception: return {}` — was harmless in a display and destructive in front of a
+  writer: the next whole-file save (or a delete decided from the read) made an empty
+  read permanent. The rule now: a reader whose result feeds a write, a delete, a
+  filing decision or a persisted cache tells absent (`{}`/`None`) from unreadable
+  (raise), and the writer refuses. The seams: `config.save_setting` (strict read,
+  `SETTINGS_LOCK`, temp + `os.replace`; `SettingsUnreadable`); `tomlstr.write_store`
+  (the one whole-file writer for the TOML stores; `StoreFileUnreadable`, of which
+  `integration_goals.GoalsFileUnreadable` is a subclass); `catalog.load_library`
+  stays strict and `catalog.library_or_empty()` is the **display-only** reader (logs);
+  `objects.read_journal` degrades, `journal_path`/`read_journal_text`/`has_notes`
+  don't; `ingest._library()` for routing; `pooled._get_or_none` (only
+  `KeyError`/`FileNotFoundError` is absent) and `s3._read_error` (only not-found
+  codes). In the UI, a refused write that reaches the excepthook is a plain warning
+  once per message (`error_report.is_store_file_error`), and an undo command that is
+  refused goes obsolete so the stack doesn't record it. A malformed `library.toml`
+  is announced by the sync failing, not by each page.
 
 ### Repo layout
 

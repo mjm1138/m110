@@ -221,3 +221,16 @@ def test_save_replaces_the_file_rather_than_truncating_it(tmp_path, monkeypatch)
         config.save_setting("b", 2)
         assert json.loads(held.read()) == {"a": 1}
     assert json.loads(path.read_text()) == {"a": 1, "b": 2}
+
+
+def test_an_unreadable_settings_file_does_not_stop_launch(tmp_path, monkeypatch):
+    """Startup writes a default or two (archive retention); with settings.json
+    unreadable those are skipped, not raised, and it isn't a 'first run'."""
+    path = tmp_path / "settings.json"
+    monkeypatch.setattr(config, "SETTINGS_FILE", path)
+    monkeypatch.delenv("M110_DATA_ROOT", raising=False)
+    monkeypatch.setattr(config, "DEFAULT_DATA_ROOT", tmp_path / "nowhere")
+    path.write_text('{"data_root": "/x", ', encoding="utf-8")
+    assert config.is_first_run() is False
+    config.ensure_data_root(tmp_path / "root")
+    assert path.read_text(encoding="utf-8") == '{"data_root": "/x", '

@@ -564,8 +564,11 @@ def is_first_run() -> bool:
     explicit saved preference — e.g. anyone from before the prompt existed)."""
     if os.environ.get("M110_DATA_ROOT"):
         return False
-    if _read_settings().get("data_root"):
-        return False
+    try:
+        if _read_settings_strict().get("data_root"):
+            return False
+    except SettingsUnreadable:
+        return False        # a settings file exists: not a first launch (R-X-1)
     default_lib = DEFAULT_DATA_ROOT / INTERNAL_DIRNAME / "library.toml"
     return not default_lib.is_file()
 
@@ -587,8 +590,11 @@ def _seed_archive_retention(pre_existing: bool) -> None:
     from . import processing
     if get_setting(processing.SETTING_ARCHIVE_KEEP, None) is not None:
         return
-    save_setting(processing.SETTING_ARCHIVE_KEEP,
-                 0 if pre_existing else processing.NEW_STORE_ARCHIVE_KEEP)
+    try:
+        save_setting(processing.SETTING_ARCHIVE_KEEP,
+                     0 if pre_existing else processing.NEW_STORE_ARCHIVE_KEEP)
+    except SettingsUnreadable:
+        pass                # logged; decided on a launch that can save (R-X-1)
 
 
 def ensure_data_root(root=None) -> Path:

@@ -766,3 +766,18 @@ def test_a_refused_library_removal_is_not_recorded(tmp_path, monkeypatch, qapp):
     assert config.LIBRARY_TOML.read_text(encoding="utf-8") == _BROKEN_LIBRARY
     assert stack.count() == 0
     assert told and "library.toml" in told[0]
+
+
+def test_the_window_builds_with_an_unreadable_settings_file(tmp_path, monkeypatch, qapp):
+    """R-X-1: settings saves now refuse an unparseable file; nothing on the launch
+    path may turn that into a failed launch."""
+    seed_root(tmp_path, monkeypatch)
+    config.SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    config.SETTINGS_FILE.write_text('{"sidebar_width": 2', encoding="utf-8")
+    win = _window(qapp)
+    try:
+        win.show()
+        qapp.processEvents()
+    finally:
+        win.deleteLater(); qapp.processEvents()
+    assert config.SETTINGS_FILE.read_text(encoding="utf-8") == '{"sidebar_width": 2'

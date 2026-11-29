@@ -757,6 +757,18 @@ On **cocoa**, against the test corpus.
 - [ ] An old library with a hand-edited `priorities.toml` gains the "no longer reads
       this file" header on first launch (text kept); a new library has no such file.
 
+#### Damaged store files (readability audit R-X-1 / R-X-5)  ⚙ *(automated — `test_config.py`, `test_tomlstr.py`, `test_library_unreadable.py`, `test_ui_shell.py`)*
+> On a **scratch** data root and `~/.m110` only (§0) — these steps break files on purpose.
+- [ ] In `library.toml` change one `true` to `True` and launch → every page opens
+      (the Library shows empty), Sync fails in the status bar naming the file and line;
+      right-click → Remove from Library on any listed object says "Couldn't save the
+      change" and Edit › Undo stays disabled. Fix the typo → Sync restores everything.
+- [ ] Break `pins.toml` (delete a closing quote) → Pin as Priority warns, naming
+      `pins.toml`; the file is byte-for-byte unchanged.
+- [ ] Truncate `~/.m110/settings.json` mid-line → launch, drag the sidebar edge → one
+      plain "M110 couldn't save that" warning (not the crash dialog), not one per drag;
+      the file is unchanged.
+
 #### Add object / metadata enrichment (5c/5d)
 - [ ] **Add object…** (Library menu): type a name/designation (e.g. `NGC 6888`) → an
       editable offline preview resolves instantly; **Look up online** (Simbad) fills gaps
