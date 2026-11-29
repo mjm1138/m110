@@ -645,10 +645,14 @@ class DetailPane(QScrollArea):
             parent=self)
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return
-        if dlg.use_default():
-            integration_goals.clear_goal(slug, model)
-        else:
-            integration_goals.set_goal(slug, model, dlg.minutes(), dlg.reason())
+        try:
+            if dlg.use_default():
+                integration_goals.clear_goal(slug, model)
+            else:
+                integration_goals.set_goal(slug, model, dlg.minutes(), dlg.reason())
+        except integration_goals.GoalsFileUnreadable as exc:
+            QMessageBox.warning(self, "Couldn't save the goal", str(exc))
+            return
         self._goals_saved(slug, e)
 
     def _goals_saved(self, slug: str, e: dict):

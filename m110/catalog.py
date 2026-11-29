@@ -15,7 +15,7 @@ import re
 import tomllib
 import warnings
 
-from . import config
+from . import config, tomlstr
 
 _M = re.compile(r"^M\s*(\d+)$")
 _C = re.compile(r"^C\s*(\d+)$")
@@ -312,7 +312,7 @@ def _append_library_entries(entries: dict[str, dict]) -> None:
 
 
 def _q(s) -> str:
-    return '"' + str(s).replace("\\", "\\\\").replace('"', '\\"') + '"'
+    return tomlstr.basic_string(s)
 
 
 def _toml_value(v) -> str:

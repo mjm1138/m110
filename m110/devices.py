@@ -21,6 +21,8 @@ from __future__ import annotations
 import re
 import tomllib
 
+from . import tomlstr
+
 UNKNOWN = "unknown"
 
 
@@ -201,7 +203,7 @@ def label(key: str | None, registry: dict | None = None) -> str:
 
 
 def _q(s: str) -> str:
-    return '"' + str(s).replace("\\", "\\\\").replace('"', '\\"') + '"'
+    return tomlstr.basic_string(s)
 
 
 def _toml_value(v) -> str:

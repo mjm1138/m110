@@ -20,6 +20,14 @@ changes a **user** would notice, per release.
   from the destination. The backup still appeared in the restore list, but
   restored with gaps. The cleanup now does nothing unless it can read every
   backup's index, and tries again next time.
+- **Saving an integration goal could wipe all your other goals.** A goal reason
+  containing a line break (most likely from an assistant suggestion) was saved in a
+  form M110 then couldn't read back, so every goal reverted to its default, and the
+  next goal you set replaced the file with just that one. Reasons with line breaks
+  and other special characters now save and read back correctly, and if the goals
+  file ever can't be read, M110 tells you and leaves it alone instead of
+  overwriting it. The same special-character fix applies to the Library, goal
+  lists, pins, telescope names and site profiles.
 
 ## [1.0.0-beta.1] - 2026-11-23
 

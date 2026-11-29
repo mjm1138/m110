@@ -210,13 +210,16 @@ def _apply_set_integration_goal(payload: dict) -> str:
     slug, model = payload.get("slug"), payload.get("model")
     if not slug or not model:
         raise ApplyError("The proposal names no object or telescope.")
-    if payload.get("minutes"):
-        integration_goals.set_goal(slug, model, float(payload["minutes"]),
-                                   payload.get("reason"))
-        done = f"{slug.upper()}'s goal set to {float(payload['minutes']):.0f} min."
-    else:
-        integration_goals.clear_goal(slug, model)
-        done = f"{slug.upper()}'s goal is back to the default."
+    try:
+        if payload.get("minutes"):
+            integration_goals.set_goal(slug, model, float(payload["minutes"]),
+                                       payload.get("reason"))
+            done = f"{slug.upper()}'s goal set to {float(payload['minutes']):.0f} min."
+        else:
+            integration_goals.clear_goal(slug, model)
+            done = f"{slug.upper()}'s goal is back to the default."
+    except integration_goals.GoalsFileUnreadable as exc:
+        raise ApplyError(str(exc)) from exc
     build_derived.main()            # statuses follow the new goal right away
     return done
 

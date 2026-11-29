@@ -17,13 +17,16 @@ Stored in `.m110_internal_data/integration_goals.toml`:
     seestar_s50 = { min = 420, reason = "outer disk SNR ~5–7 per 12″" }
 
 Stable per-store prefs like `pins.toml`: survives derived-data regeneration, lazily
-created (absence = no overrides), a malformed file reads as empty. Qt-free.
+created (absence = no overrides), a malformed file reads as empty — but is
+never overwritten: `set_goal`/`clear_goal` raise `GoalsFileUnreadable` instead of
+rewriting a file they couldn't parse (R-LIBRARY-01). Qt-free.
 """
 from __future__ import annotations
 
+import os
 import tomllib
 
-from . import config
+from . import config, tomlstr
 
 REFERENCE_MODEL = "seestar_s50"     # the telescope DEEP_MIN_BY_TYPE was calibrated on
 INITIAL_SHARE = 0.25                # below this share of the goal an object reads "Initial"
@@ -36,18 +39,35 @@ SOURCE_USER, SOURCE_DEFAULT = "user", "default"
 
 # ── storage ──────────────────────────────────────────────────────────────────
 
+class GoalsFileUnreadable(ValueError):
+    """`integration_goals.toml` exists but couldn't be read or parsed, so it must
+    not be rewritten (that would drop every goal in it). The message is
+    user-facing."""
+
+
 def load() -> dict[str, dict[str, dict]]:
     """``{slug: {model: {"min": float, "reason"?: str}}}`` for the current store,
     tolerant of absence / a malformed file (→ empty). Non-positive minutes are
-    dropped."""
+    dropped. Readers only — a writer goes through `_load_for_write`."""
+    try:
+        return _load_for_write()
+    except GoalsFileUnreadable:
+        return {}
+
+
+def _load_for_write() -> dict[str, dict[str, dict]]:
+    """`load`, except a file that exists but can't be read raises
+    `GoalsFileUnreadable` instead of reading as empty."""
     path = config.INTEGRATION_GOALS_TOML
     if not path.is_file():
         return {}
     try:
         with open(path, "rb") as f:
             data = tomllib.load(f)
-    except (OSError, tomllib.TOMLDecodeError):
-        return {}
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        raise GoalsFileUnreadable(
+            f"Couldn't read the integration goals file ({path}): {exc}. "
+            "Nothing was changed; fix or remove the file and try again.") from exc
     out: dict[str, dict[str, dict]] = {}
     table = data.get("goals", {})
     if not isinstance(table, dict):
@@ -75,11 +95,12 @@ def load() -> dict[str, dict[str, dict]]:
 
 def set_goal(slug: str, model: str, minutes: float, reason: str | None = None) -> None:
     """Set `slug`'s goal on `model` to `minutes` (with an optional reason).
-    Non-positive minutes clear it. Rewrites the file, keeping every other goal."""
+    Non-positive minutes clear it. Rewrites the file, keeping every other goal;
+    raises `GoalsFileUnreadable` (writing nothing) if the file can't be parsed."""
     if not minutes or minutes <= 0:
         clear_goal(slug, model)
         return
-    goals = load()
+    goals = _load_for_write()
     item = {"min": float(minutes)}
     if reason and reason.strip():
         item["reason"] = reason.strip()
@@ -88,8 +109,9 @@ def set_goal(slug: str, model: str, minutes: float, reason: str | None = None) -
 
 
 def clear_goal(slug: str, model: str) -> None:
-    """Drop `slug`'s goal on `model`, so the default applies again. Idempotent."""
-    goals = load()
+    """Drop `slug`'s goal on `model`, so the default applies again. Idempotent.
+    Raises `GoalsFileUnreadable` (writing nothing) if the file can't be parsed."""
+    goals = _load_for_write()
     if model in goals.get(slug, {}):
         del goals[slug][model]
         if not goals[slug]:
@@ -98,7 +120,7 @@ def clear_goal(slug: str, model: str) -> None:
 
 
 def _q(s: str) -> str:
-    return '"' + str(s).replace("\\", "\\\\").replace('"', '\\"') + '"'
+    return tomlstr.basic_string(s)
 
 
 def _num(v: float) -> str:
@@ -122,7 +144,9 @@ def _write(goals: dict[str, dict[str, dict]]) -> None:
         lines.append("")
     path = config.INTEGRATION_GOALS_TOML
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("\n".join(lines), encoding="utf-8")
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text("\n".join(lines), encoding="utf-8")
+    os.replace(tmp, path)               # never leave a half-written file behind
 
 
 # ── models and their speed ───────────────────────────────────────────────────

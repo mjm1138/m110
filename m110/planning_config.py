@@ -31,7 +31,7 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import config
+from . import config, tomlstr
 
 DEFAULT_PROFILE = "default"
 # Which site profile the planner/prioritizer reads. Persisted in settings.json
@@ -285,7 +285,7 @@ def load_device(name: str = LEGACY_DEVICE_PROFILE, path=None) -> Device:
 
 def _toml_str(v) -> str:
     """Quote a string as a TOML basic string."""
-    return '"' + str(v).replace("\\", "\\\\").replace('"', '\\"') + '"'
+    return tomlstr.basic_string(v)
 
 
 def _num(v) -> str:

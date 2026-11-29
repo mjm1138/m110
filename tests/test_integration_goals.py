@@ -42,6 +42,41 @@ def test_a_malformed_file_reads_as_empty(store):
     assert ig.load() == {"m1": {"seestar_s30": {"min": 60.0}}}
 
 
+def test_control_characters_in_a_reason_round_trip(store):
+    """R-LIBRARY-01: a newline in a reason used to write TOML that tomllib
+    rejects, so every goal read as gone and the next save dropped them all."""
+    ig.set_goal("m31", "dwarf_3", 200, "keep me")
+    ig.set_goal("m1", "seestar_s50", 60, "line one\nline two\ttab\r\x00\x7f")
+    assert ig.load() == {
+        "m31": {"dwarf_3": {"min": 200.0, "reason": "keep me"}},
+        "m1": {"seestar_s50": {"min": 60.0,
+                               "reason": "line one\nline two\ttab\r\x00\x7f"}},
+    }
+
+
+def test_a_malformed_file_is_never_overwritten(store):
+    """A writer must not start from {} when the file exists but won't parse."""
+    path = config.INTEGRATION_GOALS_TOML
+    path.parent.mkdir(parents=True, exist_ok=True)
+    garbage = b'[goals."m77"]\nseestar_s50 = { min = 420, reason = "a\nb" }\n'
+    path.write_bytes(garbage)
+    with pytest.raises(ig.GoalsFileUnreadable):
+        ig.set_goal("m1", "seestar_s50", 60)
+    with pytest.raises(ig.GoalsFileUnreadable):
+        ig.clear_goal("m77", "seestar_s50")
+    assert path.read_bytes() == garbage
+    assert not path.with_name(path.name + ".tmp").exists()
+
+
+def test_an_unreadable_goals_file_refuses_an_assistant_proposal(store):
+    from m110.assistant import apply
+    config.INTEGRATION_GOALS_TOML.parent.mkdir(parents=True, exist_ok=True)
+    config.INTEGRATION_GOALS_TOML.write_text("[goals\nnot toml", encoding="utf-8")
+    with pytest.raises(apply.ApplyError, match="integration goals"):
+        apply._apply_set_integration_goal(
+            {"slug": "m1", "model": "seestar_s50", "minutes": 60})
+
+
 def test_every_preset_has_an_f_ratio():
     for key, dev in DEVICE_PRESETS.items():
         assert dev.f_ratio, key

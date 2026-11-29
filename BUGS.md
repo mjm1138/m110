@@ -1039,6 +1039,21 @@ dark from the 20 matching raw 30 s darks and calibrated with it.
 
 ## Library & metadata enrichment
 
+- [x] **A control character in an integration-goal reason lost every goal** (done —
+  readability audit R-LIBRARY-01, 2026-11-29). `integration_goals._q` (and five
+  identical copies: `goals._q`, `catalog._q`, `pins._quote`, `devices._q`,
+  `planning_config._toml_str`) escaped only `\` and `"`, so a newline wrote TOML that
+  `tomllib` rejects; the tolerant `load()` read it as `{}` and the next whole-file
+  `_write` kept only the new goal. The assistant's goal reason reaches `set_goal`
+  unsanitized. Fix: one encoder, `m110/tomlstr.basic_string` (short escapes, other C0
+  + DEL as `\uXXXX`), behind every copy; `set_goal`/`clear_goal` load through
+  `_load_for_write`, which raises `GoalsFileUnreadable` for a file that exists but
+  won't parse (the detail pane warns, the assistant apply reports it), and `_write`
+  is atomic (`.tmp` + `os.replace`). Tests: `tests/test_tomlstr.py`,
+  `test_integration_goals.py::test_control_characters_in_a_reason_round_trip`,
+  `::test_a_malformed_file_is_never_overwritten`. **Follow-up (not done):** goals,
+  pins, library and `settings.json` keep the tolerant-load → whole-file-rewrite shape.
+
 - [ ] **Metadata enrichment: discoverability + smarter sources.** Today the offline
   reference fill is effectively automatic (a capture → `add_captured_objects` pulls full
   reference metadata), and online (Simbad) enrichment is a deliberate **explicit** action —
