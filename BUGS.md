@@ -1062,8 +1062,26 @@ dark from the 20 matching raw 30 s darks and calibrated with it.
   won't parse (the detail pane warns, the assistant apply reports it), and `_write`
   is atomic (`.tmp` + `os.replace`). Tests: `tests/test_tomlstr.py`,
   `test_integration_goals.py::test_control_characters_in_a_reason_round_trip`,
-  `::test_a_malformed_file_is_never_overwritten`. **Follow-up (not done):** goals,
-  pins, library and `settings.json` keep the tolerant-load → whole-file-rewrite shape.
+  `::test_a_malformed_file_is_never_overwritten`. Follow-up for goals, pins, library
+  and `settings.json`: done in the entries below.
+
+- [x] **A torn or corrupt `settings.json` wiped every preference on the next save**
+  (done — readability audit R-X-1, 2026-11-29). `config._read_settings` turned any
+  failure into `{}` and `save_setting` was an unlocked read-modify-`write_text`
+  (truncate, then write), called from the GUI thread and the backup/update QThreads
+  while the m110-mcp process reads the same file. A reader in the truncate window, or
+  a hand-edit typo, read as `{}`, and the next save wrote back only its own key
+  (`data_root` gone → the next launch opens the default store). Fix: `save_setting`
+  reads through `_read_settings_strict` (absent → `{}`; unreadable/not-JSON/not-an-object
+  → `SettingsUnreadable`, writing nothing), holds the reentrant `config.SETTINGS_LOCK`
+  across the read-modify-write, and lands by `mkstemp` + `os.replace`;
+  `backup.slots.save_slot`/`update_slot` hold the same lock across their own read.
+  `get_setting` stays tolerant but logs. Cross-process writers are not serialized
+  (only the GUI process writes). Tests:
+  `test_config.py::test_concurrent_saves_keep_every_key`,
+  `::test_save_refuses_to_overwrite_an_unparseable_file`,
+  `::test_save_replaces_the_file_rather_than_truncating_it`,
+  `test_backup_slots.py::test_concurrent_slot_updates_from_two_threads_both_land`.
 
 - [ ] **Metadata enrichment: discoverability + smarter sources.** Today the offline
   reference fill is effectively automatic (a capture → `add_captured_objects` pulls full

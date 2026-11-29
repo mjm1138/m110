@@ -39,6 +39,14 @@ changes a **user** would notice, per release.
   retyping the destination, switching to another Settings pane, or closing or
   minimising the Settings window made the whole app hang until the share came
   back, which might be never. M110 now stops waiting for that check straight away.
+- **Your settings could all reset at once.** M110 saves preferences (your library
+  folder, backup destinations, app paths) to one settings file, sometimes from two
+  places at the same moment — a backup finishing while you resized a panel, say. If
+  one save caught the file half-written, or the file had a typo from hand-editing,
+  M110 read it as empty and the next save kept only the one setting being changed,
+  so the app could open a fresh, empty library folder on the next launch. Settings
+  are now saved one at a time and swapped in whole, and if the file can't be read
+  M110 tells you and leaves it alone instead of overwriting it.
 
 ### Security
 - **Publishing could delete or upload files that weren't part of your site.**

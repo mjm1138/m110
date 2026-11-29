@@ -1,6 +1,8 @@
 """Tests for data-root resolution, bootstrap/seed, and Seestar detection."""
 import json
 
+import pytest
+
 from m110 import config, objects
 
 
@@ -163,3 +165,59 @@ def test_find_seestar_none_when_nothing_is_mounted(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "VOLUMES_DIR", tmp_path)
     (tmp_path / "Archive Drive").mkdir()
     assert config.find_seestar_myworks() is None
+
+
+# ── R-X-1: settings.json is written atomically, serialized, and never over a
+#    file that failed to parse ──────────────────────────────────────────────
+
+def test_concurrent_saves_keep_every_key(tmp_path, monkeypatch):
+    import threading
+    monkeypatch.setattr(config, "SETTINGS_FILE", tmp_path / "settings.json")
+    barrier = threading.Barrier(16)
+
+    def saver(i):
+        barrier.wait()
+        for j in range(15):
+            config.save_setting(f"k{i}_{j}", j)
+
+    threads = [threading.Thread(target=saver, args=(i,)) for i in range(16)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    saved = json.loads((tmp_path / "settings.json").read_text())
+    assert len(saved) == 16 * 15
+    assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_save_refuses_to_overwrite_an_unparseable_file(tmp_path, monkeypatch):
+    path = tmp_path / "settings.json"
+    monkeypatch.setattr(config, "SETTINGS_FILE", path)
+    torn = b'{"data_root": "/Volumes/Astro/M110", "external_app_pa'
+    path.write_bytes(torn)
+    with pytest.raises(config.SettingsUnreadable, match="settings file"):
+        config.save_setting("x", 1)
+    assert path.read_bytes() == torn
+    # readers still degrade to the default
+    assert config.get_setting("data_root", "dflt") == "dflt"
+
+
+def test_save_refuses_a_settings_file_that_is_not_an_object(tmp_path, monkeypatch):
+    path = tmp_path / "settings.json"
+    monkeypatch.setattr(config, "SETTINGS_FILE", path)
+    path.write_text("[1, 2]", encoding="utf-8")
+    with pytest.raises(config.SettingsUnreadable):
+        config.save_setting("x", 1)
+    assert path.read_text(encoding="utf-8") == "[1, 2]"
+
+
+def test_save_replaces_the_file_rather_than_truncating_it(tmp_path, monkeypatch):
+    """A reader racing a save sees the old or the new file, never an empty one:
+    the save lands by rename, so the inode a reader holds keeps its content."""
+    path = tmp_path / "settings.json"
+    monkeypatch.setattr(config, "SETTINGS_FILE", path)
+    config.save_setting("a", 1)
+    with open(path, encoding="utf-8") as held:
+        config.save_setting("b", 2)
+        assert json.loads(held.read()) == {"a": 1}
+    assert json.loads(path.read_text()) == {"a": 1, "b": 2}

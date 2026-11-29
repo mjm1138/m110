@@ -9,10 +9,15 @@ prompts a restart.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
+import tempfile
+import threading
 import tomllib
 from pathlib import Path
+
+_log = logging.getLogger("m110")
 
 APP_CONFIG_DIR = Path.home() / ".m110"
 SETTINGS_FILE = APP_CONFIG_DIR / "settings.json"
@@ -104,10 +109,51 @@ mask_narrowband = ""         # softer floor for ON/LP (narrowband) filters
 """
 
 
-def _read_settings() -> dict:
+class SettingsUnreadable(ValueError):
+    """`settings.json` exists but couldn't be read or parsed, so it must not be
+    rewritten: a save starting from ``{}`` would drop every other preference
+    (R-X-1). The message is user-facing."""
+
+
+# Serializes every read-modify-write of settings.json in this process. The GUI
+# thread saves on splitter moves and view changes while the backup and update
+# workers save from their QThreads; without it two savers lose one update.
+# Reentrant so a caller (`backup.slots.update_slot`) can hold it across its own
+# read and the `save_setting` it ends in.
+SETTINGS_LOCK = threading.RLock()
+
+
+def _read_settings_strict() -> dict:
+    """The saved settings; ``{}`` only when the file is absent. A file that
+    exists but can't be read, isn't JSON, or isn't an object raises
+    `SettingsUnreadable` — never read as empty by anything about to save."""
     try:
-        return json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
-    except Exception:
+        text = SETTINGS_FILE.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return {}
+    except (OSError, UnicodeDecodeError) as exc:
+        raise SettingsUnreadable(_unreadable_msg(exc)) from exc
+    try:
+        data = json.loads(text)
+    except ValueError as exc:
+        raise SettingsUnreadable(_unreadable_msg(exc)) from exc
+    if not isinstance(data, dict):
+        raise SettingsUnreadable(_unreadable_msg("not a JSON object"))
+    return data
+
+
+def _unreadable_msg(why) -> str:
+    return (f"Couldn't read M110's settings file ({SETTINGS_FILE}): {why}. "
+            "Nothing was saved; fix or remove the file, then try again.")
+
+
+def _read_settings() -> dict:
+    """Tolerant read for display/lookup only: an unreadable file reads as ``{}``
+    (logged). Writers go through `save_setting`, which reads strictly."""
+    try:
+        return _read_settings_strict()
+    except SettingsUnreadable as exc:
+        _log.warning("%s", exc)
         return {}
 
 
@@ -124,16 +170,34 @@ def get_setting(key: str, default=None):
 def save_setting(key: str, value) -> None:
     """Persist a single app setting.
 
+    Read-modify-write under `SETTINGS_LOCK`, written to a temp file and
+    `os.replace`d in, so a concurrent reader (another thread, or the m110-mcp
+    process) never sees a half-written file. Raises `SettingsUnreadable`,
+    writing nothing, if the existing file can't be parsed (R-X-1).
+
     Creates `SETTINGS_FILE`'s own parent, not just `APP_CONFIG_DIR`: the two are
     normally the same place but are separate module-level names, and tests (and
     the conftest seal) point them at different scratch dirs. Assuming they agree
     made the first write to a redirected settings path raise FileNotFoundError.
     """
-    APP_CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
-    s = _read_settings()
-    s[key] = value
-    SETTINGS_FILE.write_text(json.dumps(s, indent=2), encoding="utf-8")
+    with SETTINGS_LOCK:
+        APP_CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+        SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            s = _read_settings_strict()
+        except SettingsUnreadable as exc:
+            _log.error("Not saving setting %r: %s", key, exc)
+            raise
+        s[key] = value
+        fd, tmp = tempfile.mkstemp(dir=SETTINGS_FILE.parent,
+                                   prefix=SETTINGS_FILE.name + ".", suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(json.dumps(s, indent=2))
+            os.replace(tmp, SETTINGS_FILE)
+        except BaseException:
+            Path(tmp).unlink(missing_ok=True)
+            raise
 
 
 # Which tier of `_resolve_data_root` won, in words — logged at startup so a bug
