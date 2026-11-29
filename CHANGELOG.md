@@ -10,6 +10,17 @@ changes a **user** would notice, per release.
 
 ## [Unreleased]
 
+### Fixed
+- **A backup history could lose files when one backup's index couldn't be read.**
+  With the pooled (deduplicated) backup format, the weekly cleanup of unused data
+  decides what to keep by reading every backup's index. If one index couldn't be
+  read at that moment (a network share dropping out, a failed cloud download, a
+  damaged file), that backup was treated as holding nothing, and files only it
+  contained — often frames you had since deleted from the library — were removed
+  from the destination. The backup still appeared in the restore list, but
+  restored with gaps. The cleanup now does nothing unless it can read every
+  backup's index, and tries again next time.
+
 ## [1.0.0-beta.1] - 2026-11-23
 
 ### Changed

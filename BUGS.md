@@ -1260,6 +1260,18 @@ dark from the 20 matching raw 30 s darks and calibrated with it.
 
 ## Backup & restore  *(→ ROADMAP item 10)*
 
+- [x] **The pooled object sweep failed open on an unreadable manifest** (done —
+  readability audit R-BACKUP-PUBLISH-1, 2026-11-29). `retention.sweep_objects` marked
+  through `pooled.snapshot_files`, which reads via `read_manifest` — and that swallows
+  every error into `None` → `{}`. `list_snapshots` lists a snapshot from the LIST plus
+  the `state.json` cache without reading its manifest, so a snapshot whose manifest GET
+  failed (S3 error after retries, flaky SMB, corrupt gzip) stayed listed, marked
+  nothing, and every object only it referenced (older than the 24 h grace) was deleted.
+  Fix: the mark phase reads through `pooled.manifest_files_strict` (raises), and any
+  failure aborts the sweep with an `error` and no `last_gc` stamp, so it retries.
+  Tests: `test_backup_pooled.py::test_sweep_refuses_when_a_manifest_*`,
+  `test_backup_cloud.py::test_a_failed_manifest_get_does_not_sweep_its_objects`.
+
 - [x] **Surface the destination's hardlink capability in the backup UI**
   *(done 2026-08-02, `fix/backup-destination-probe`)*. `create_snapshot` probed the
   destination filesystem and silently byte-copied *every* file when links weren't

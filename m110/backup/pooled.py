@@ -161,6 +161,21 @@ def snapshot_files(ref) -> dict[str, dict]:
     return (read_manifest(ref) or {}).get("files", {})
 
 
+def manifest_files_strict(ref) -> dict[str, dict]:
+    """The `files` map of one manifest, **raising** if it can't be read or parsed.
+
+    `read_manifest` swallows every error (fine for display: a listing shouldn't
+    die on one bad file). The object sweep must never use it: an unreadable
+    manifest would mark nothing, and the objects only it references would be
+    deleted (R-BACKUP-PUBLISH-1)."""
+    backend, key = _resolve(ref)
+    manifest = recovery.read_gzip_json(backend.get_bytes(key))
+    files = manifest.get("files") if isinstance(manifest, dict) else None
+    if not isinstance(files, dict):
+        raise BackupError(f"Snapshot manifest {key} has no file list.")
+    return files
+
+
 def delete_snapshot(snap: SnapshotInfo) -> None:
     """Drop the manifest. The objects it referenced are freed by the sweep, which
     is where "does anything else still need this?" is answered."""

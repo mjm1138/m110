@@ -10,6 +10,7 @@ a chain-based backup would force on us.
 from __future__ import annotations
 
 import itertools
+import logging
 import time
 from datetime import datetime
 
@@ -18,6 +19,8 @@ from . import mirrored, pooled
 from .backends import backend_for
 from .destination import free_bytes, parse_destination, store_backup_root
 from .options import SnapshotInfo
+
+log = logging.getLogger(__name__)
 
 # An object being written by a run happening *right now* is, by definition,
 # recently modified — so an unreferenced-but-recent object is never swept. That
@@ -146,7 +149,12 @@ def sweep_objects(destination, store_name: str | None = None, *,
 
     Marking from *every* surviving manifest is also what makes narrowing a
     destination's scope safe: frames dropped from the new scope stay referenced
-    by the older, wider snapshots until retention prunes those."""
+    by the older, wider snapshots until retention prunes those.
+
+    **Fails closed.** If any listed snapshot's manifest can't be read (a failed
+    GET, a flaky share, a corrupt gzip), nothing is deleted and the result
+    carries an `error`: an unmarked snapshot's objects would otherwise look
+    unreferenced. The GC stamp isn't written, so the next run tries again."""
     cancelled = should_cancel or (lambda: False)
     dest = parse_destination(destination)
     backend = backend_for(dest, store_name)
@@ -154,9 +162,20 @@ def sweep_objects(destination, store_name: str | None = None, *,
         return {"swept": 0, "bytes": 0, "kept": 0}
 
     referenced: set[str] = set()
+    unreadable: list[str] = []
     for snap in pooled.list_snapshots(dest, store_name):
-        for meta in pooled.snapshot_files(snap).values():
+        try:
+            files = pooled.manifest_files_strict(snap)
+        except Exception as e:                  # noqa: BLE001 — any failure = unmarked
+            unreadable.append(f"{snap.timestamp} ({e})")
+            continue
+        for meta in files.values():
             referenced.add(meta.get("sha256", ""))
+    if unreadable:
+        msg = ("Object sweep skipped: could not read snapshot manifest(s) "
+               + ", ".join(unreadable))
+        log.warning(msg)
+        return {"swept": 0, "bytes": 0, "kept": 0, "error": msg}
 
     now = time.time() if now is None else now
     doomed: list[str] = []

@@ -274,6 +274,63 @@ def test_pruning_a_snapshot_sweeps_only_its_unshared_objects(tmp_path, monkeypat
     assert backup.verify(backup.list_snapshots(dest)[0].path)["ok"] is True
 
 
+def _two_snapshots_with_a_unique_old_object(tmp_path, monkeypatch):
+    root = seed_root(tmp_path, monkeypatch)
+    slug, _tid = seed_capture(root)
+    objects.write_journal(slug, "# notes\nv1.\n")
+    dest = tmp_path / "backups"
+    _use_pooled()
+    _snap(dest)
+    older = backup.list_snapshots(dest)[0]
+    v1 = {m["sha256"] for m in backup.snapshot_files(older.path).values()}
+    objects.write_journal(slug, "# notes\nv2 — new bytes.\n")
+    _snap(dest)
+    v2 = {m["sha256"] for m in
+          backup.snapshot_files(backup.list_snapshots(dest)[0].path).values()}
+    only_old = v1 - v2
+    assert only_old
+    return dest, older, only_old
+
+
+def test_sweep_refuses_when_a_manifest_is_corrupt(tmp_path, monkeypatch):
+    """R-BACKUP-PUBLISH-1: an unreadable manifest used to mark nothing, so the
+    objects only it referenced were swept while the snapshot stayed listed."""
+    dest, older, only_old = _two_snapshots_with_a_unique_old_object(
+        tmp_path, monkeypatch)
+    older.path.write_bytes(b"\x1f\x8b not really gzip")
+
+    res = backup.sweep_objects(dest, grace_seconds=0)
+    assert res["swept"] == 0
+    assert "error" in res and older.timestamp in res["error"]
+    assert set(_object_files(dest)) >= only_old
+
+
+def test_sweep_refuses_when_a_manifest_read_fails(tmp_path, monkeypatch):
+    """A transient read failure (flaky share, failed GET) must not sweep either —
+    and must not stamp the GC as done, so the next run retries."""
+    dest, older, only_old = _two_snapshots_with_a_unique_old_object(
+        tmp_path, monkeypatch)
+    from m110.backup.backends import LocalBackend
+    real = LocalBackend.get_bytes
+
+    def flaky(self, key):
+        if key.endswith(older.path.name):
+            raise OSError("Host is down")
+        return real(self, key)
+    monkeypatch.setattr(LocalBackend, "get_bytes", flaky)
+    stamp_before = pooled._read_state(
+        pooled.backend_for(dest, None)).get("last_gc")
+
+    res = backup.sweep_objects(dest, grace_seconds=0)
+    assert res["swept"] == 0 and "Host is down" in res["error"]
+    assert set(_object_files(dest)) >= only_old
+    assert pooled._read_state(
+        pooled.backend_for(dest, None)).get("last_gc") == stamp_before
+
+    monkeypatch.setattr(LocalBackend, "get_bytes", real)       # share comes back
+    assert backup.sweep_objects(dest, grace_seconds=0)["swept"] == 0  # both live
+
+
 def test_sweep_leaves_recent_unreferenced_objects_alone(tmp_path, monkeypatch):
     """A run happening right now writes objects no manifest references yet.
     Sweeping them would corrupt it, so recency is the guard."""
