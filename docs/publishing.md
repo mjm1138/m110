@@ -32,6 +32,12 @@ Re-publishing always mirrors your current choices — images and pages that no l
 qualify are removed from the output folder (and therefore from the deployed site),
 not left behind.
 
+**Give the site a folder of its own.** M110 only ever removes or uploads the files
+it wrote into the folder (it keeps a list in a hidden `.m110-site.json` there), so
+anything else you put in it stays put and stays private. To protect your files, it
+won't publish into a folder that already holds files it didn't create — choose an
+empty or new folder instead.
+
 **Save** stores your choices without publishing anything; **Publish** runs the
 export (and deploy, if selected) behind a cancellable progress dialog.
 

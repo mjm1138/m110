@@ -33,7 +33,7 @@ from __future__ import annotations
 import re
 import tomllib
 
-from . import config, catalog
+from . import config, catalog, tomlstr
 
 DEFAULT = ["messier"]
 
@@ -305,7 +305,7 @@ def _write(active: list[str], custom: list[dict], scope: dict | None = None) -> 
 
 
 def _q(s: str) -> str:
-    return '"' + str(s).replace("\\", "\\\\").replace('"', '\\"') + '"'
+    return tomlstr.basic_string(s)
 
 
 def _slugify(name: str) -> str:

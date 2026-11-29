@@ -86,3 +86,66 @@ def test_gallery_images_emitted_when_selected(tmp_path, monkeypatch):
     out2 = tmp_path / "site2"
     publish.run_publish(PublishOptions(output_dir=out2, sections={"library"}))
     assert not list((out2 / "img").glob("*.jpg"))
+
+
+# ── ownership of the output folder (R-BACKUP-PUBLISH-2) ──────────────────────
+
+def test_render_refuses_a_folder_with_someone_elses_files(tmp_path, monkeypatch):
+    """The sweep used to unlink anything under img/ and objects/ it didn't just
+    emit, in whatever folder the user picked."""
+    import pytest
+    from m110.publish import PublishError
+    root = seed_root(tmp_path, monkeypatch)
+    seed_capture(root)
+    out = tmp_path / "site"
+    (out / "img").mkdir(parents=True)
+    (out / "img" / "mine.jpg").write_bytes(b"mine")
+    (out / "notes.txt").write_text("private")
+    with pytest.raises(PublishError, match="didn't put there"):
+        publish.run_publish(PublishOptions(output_dir=out))
+    assert (out / "img" / "mine.jpg").read_bytes() == b"mine"
+    assert (out / "notes.txt").read_text() == "private"
+    assert not (out / "index.html").exists()
+
+
+def test_the_sweep_only_deletes_what_an_earlier_render_wrote(tmp_path, monkeypatch):
+    root = seed_root(tmp_path, monkeypatch)
+    seed_capture(root)
+    out = _render(tmp_path)
+    assert (out / "processing.html").exists()
+    # Files the user drops into M110's folder afterwards are theirs.
+    (out / "img" / "mine.jpg").write_bytes(b"mine")
+    (out / "objects" / "extra.html").write_text("mine")
+    (out / "notes.txt").write_text("private")
+
+    publish.run_publish(PublishOptions(output_dir=out, sections={"library"}))
+    assert not (out / "processing.html").exists()     # M110's, now unchecked
+    assert (out / "img" / "mine.jpg").read_bytes() == b"mine"
+    assert (out / "objects" / "extra.html").read_text() == "mine"
+    assert (out / "notes.txt").read_text() == "private"
+
+
+def test_a_folder_published_before_the_manifest_is_still_ours(tmp_path, monkeypatch):
+    """Upgrading must not lock users out of the folder they already publish to:
+    every M110 page carries the 'Built with M110' footer."""
+    from m110.publish import site as pub_site
+    root = seed_root(tmp_path, monkeypatch)
+    seed_capture(root)
+    out = _render(tmp_path)
+    (out / pub_site.MANIFEST_NAME).unlink()           # as an older version left it
+    (out / "img" / "old.jpg").write_bytes(b"old")
+    _render(tmp_path)
+    assert pub_site.read_manifest(out)                # adopted
+    assert (out / "img" / "old.jpg").exists()         # unknown → never swept
+
+
+def test_a_manifest_cannot_point_the_sweep_outside_the_folder(tmp_path, monkeypatch):
+    from m110.publish import site as pub_site
+    root = seed_root(tmp_path, monkeypatch)
+    seed_capture(root)
+    out = _render(tmp_path)
+    victim = tmp_path / "victim.txt"
+    victim.write_text("keep")
+    pub_site.write_manifest(out, ["../victim.txt", str(victim), "index.html"])
+    _render(tmp_path)
+    assert victim.read_text() == "keep"

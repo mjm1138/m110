@@ -10,6 +10,51 @@ changes a **user** would notice, per release.
 
 ## [Unreleased]
 
+### Fixed
+- **A backup history could lose files when one backup's index couldn't be read.**
+  With the pooled (deduplicated) backup format, the weekly cleanup of unused data
+  decides what to keep by reading every backup's index. If one index couldn't be
+  read at that moment (a network share dropping out, a failed cloud download, a
+  damaged file), that backup was treated as holding nothing, and files only it
+  contained — often frames you had since deleted from the library — were removed
+  from the destination. The backup still appeared in the restore list, but
+  restored with gaps. The cleanup now does nothing unless it can read every
+  backup's index, and tries again next time.
+- **Saving an integration goal could wipe all your other goals.** A goal reason
+  containing a line break (most likely from an assistant suggestion) was saved in a
+  form M110 then couldn't read back, so every goal reverted to its default, and the
+  next goal you set replaced the file with just that one. Reasons with line breaks
+  and other special characters now save and read back correctly, and if the goals
+  file ever can't be read, M110 tells you and leaves it alone instead of
+  overwriting it. The same special-character fix applies to the Library, goal
+  lists, pins, telescope names and site profiles.
+- **Stacking a plain folder of frames could delete a neighbouring `process`
+  folder.** When `m110-stack` (or the assistant) stacks a folder of frames that
+  isn't part of an M110 library, Siril works in that folder's parent. If the
+  parent already had a folder named `process` with your own files in it, it was
+  deleted along with Siril's scratch files after a successful stack. M110 now
+  leaves a `process` folder it didn't create in place and says so.
+- **Settings no longer freezes M110 when a backup drive stops responding.** If
+  the backup destination was on a network share that had gone unresponsive,
+  retyping the destination, switching to another Settings pane, or closing or
+  minimising the Settings window made the whole app hang until the share came
+  back, which might be never. M110 now stops waiting for that check straight away.
+
+### Security
+- **Publishing could delete or upload files that weren't part of your site.**
+  Publishing assumed the site folder you picked held nothing but M110's own
+  output. If you chose a folder that already had other files in it, such as
+  Documents or an existing website folder, two things could happen. Re-publishing
+  deleted files of yours inside its `img` and `objects` subfolders, permanently,
+  not to the Trash. And with **Deploy to GitHub Pages** on, *every* file in the
+  folder was pushed to your GitHub repository, which is public unless you made it
+  private. Nothing outside the chosen folder was affected, and the default
+  folder (`~/Documents/M110 Site`) was safe unless you added files to it. M110 now
+  keeps a list of the files it wrote, and only ever removes or uploads those. It
+  also refuses to publish into a folder that already has files it didn't create.
+  A folder you've published to before keeps working. Details in
+  [`docs-archive/SECURITY_ASSESSMENT.md`](docs-archive/SECURITY_ASSESSMENT.md) §2.1.
+
 ## [1.0.0-beta.1] - 2026-11-23
 
 ### Changed

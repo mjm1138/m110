@@ -27,6 +27,17 @@ Legend: `[ ]` open · `[~]` partially done
 
 ## Processing & curation UX  *(→ ROADMAP item 7)*
 
+- [x] **A successful stack deleted a user's own `process/` beside a loose folder**
+  (done — readability audit R-PROCESSING-1, 2026-11-29). `resolve_layout` returns the
+  *parent* as `working` for a loose folder of subs, and `_execute`'s post-run cleanup
+  was a bare `rmtree(working / "process")`. `clear_scratch` spared a pre-existing
+  `process/` with no `.seq` at the start of the run, but Siril then wrote sequences
+  into it, so the end-of-run delete removed it whole. Fix: `_is_foreign_scratch`
+  (exists, non-empty, no `.seq`) is taken before the run; if true the cleanup keeps
+  the folder and says so. Tests:
+  `test_stacking.py::test_a_successful_run_never_deletes_a_process_folder_it_did_not_make`,
+  `::test_a_successful_run_still_cleans_its_own_scratch`.
+
 - [x] **"Process in Siril" seemed to do nothing on a split target** (done —
   `feature/siril-menu`). 2026-11-12, NGC 6543 (LP + IRCUT job folders), Processing
   page right-click. Choosing the entry closed the menu and opened a *second* chooser
@@ -1039,6 +1050,21 @@ dark from the 20 matching raw 30 s darks and calibrated with it.
 
 ## Library & metadata enrichment
 
+- [x] **A control character in an integration-goal reason lost every goal** (done —
+  readability audit R-LIBRARY-01, 2026-11-29). `integration_goals._q` (and five
+  identical copies: `goals._q`, `catalog._q`, `pins._quote`, `devices._q`,
+  `planning_config._toml_str`) escaped only `\` and `"`, so a newline wrote TOML that
+  `tomllib` rejects; the tolerant `load()` read it as `{}` and the next whole-file
+  `_write` kept only the new goal. The assistant's goal reason reaches `set_goal`
+  unsanitized. Fix: one encoder, `m110/tomlstr.basic_string` (short escapes, other C0
+  + DEL as `\uXXXX`), behind every copy; `set_goal`/`clear_goal` load through
+  `_load_for_write`, which raises `GoalsFileUnreadable` for a file that exists but
+  won't parse (the detail pane warns, the assistant apply reports it), and `_write`
+  is atomic (`.tmp` + `os.replace`). Tests: `tests/test_tomlstr.py`,
+  `test_integration_goals.py::test_control_characters_in_a_reason_round_trip`,
+  `::test_a_malformed_file_is_never_overwritten`. **Follow-up (not done):** goals,
+  pins, library and `settings.json` keep the tolerant-load → whole-file-rewrite shape.
+
 - [ ] **Metadata enrichment: discoverability + smarter sources.** Today the offline
   reference fill is effectively automatic (a capture → `add_captured_objects` pulls full
   reference metadata), and online (Simbad) enrichment is a deliberate **explicit** action —
@@ -1240,6 +1266,18 @@ dark from the 20 matching raw 30 s darks and calibrated with it.
 
 ## Publishing  *(→ ROADMAP item 8)*
 
+- [x] **Publish assumed it owned the user-chosen output folder** (done — readability
+  audit R-BACKUP-PUBLISH-2, 2026-11-29). `site._sweep_stale` unlinked every file under
+  `<out>/img/**` and `<out>/objects/**` the render didn't emit, and `ghpages.deploy`
+  staged with `add -A`, so unrelated files in the folder were deleted or force-pushed
+  to the Pages repo. Fix: `.m110-site.json` manifest (`site.read_manifest` /
+  `write_manifest`), sweep = previous manifest − emitted (paths escaping the folder
+  dropped), deploy stages only manifest files + `.nojekyll`, `_claim_output_dir`
+  refuses a non-empty folder with no manifest unless its `index.html` carries the
+  "Built with M110" footer (pre-manifest folders keep working, sweep nothing once).
+  Tests: `test_publish_site.py` (ownership block), `test_publish_ghpages.py::
+  test_deploy_pushes_only_what_m110_rendered`, `::test_deploy_refuses_a_folder_m110_has_no_record_of`.
+
 - [~] **#27 — Publishing follow-ups** (8a landed — local static-site export). Targets/
   refinements that build on the `publish/` engine + registry: (a) ✅ **GitHub Pages
   deploy** *(done 2026-07-15, `feature/publish-ghpages` — see DONE.md)*: system-git
@@ -1259,6 +1297,30 @@ dark from the 20 matching raw 30 s darks and calibrated with it.
 **Other Publishing Targets**: Astrobin, Cloudynights, Other fora?
 
 ## Backup & restore  *(→ ROADMAP item 10)*
+
+- [x] **Stopping a hung destination probe froze the GUI** (done — readability audit
+  R-UI-DIALOGS-01, 2026-11-29). `_SlotPanel._stop_probe` was `drain_worker(...)`, an
+  untimed `QThread.wait()`, and `_ProbeWorker` had no cancel; it ran from
+  `_refresh_status` (retyping), `SettingsWindow.show_pane` (leaving Backup),
+  `hideEvent` and `closeEvent`, so a probe stuck on a dead SMB mount hung the app — the
+  #92 freeze again. Fix: `_ProbeWorker` runs on a daemon `threading.Thread` (a running
+  QThread can be neither waited on nor destroyed); `abandon_probe` disconnects it and
+  parks it unparented in `_ABANDONED_PROBES` until its thread ends; a late result from
+  an abandoned probe is cached but never drains the current one. Drain-on-finish still
+  goes through `drain_worker`. Test:
+  `test_ui_settings_window.py::test_switching_panes_or_hiding_never_waits_on_a_hung_probe`.
+
+- [x] **The pooled object sweep failed open on an unreadable manifest** (done —
+  readability audit R-BACKUP-PUBLISH-1, 2026-11-29). `retention.sweep_objects` marked
+  through `pooled.snapshot_files`, which reads via `read_manifest` — and that swallows
+  every error into `None` → `{}`. `list_snapshots` lists a snapshot from the LIST plus
+  the `state.json` cache without reading its manifest, so a snapshot whose manifest GET
+  failed (S3 error after retries, flaky SMB, corrupt gzip) stayed listed, marked
+  nothing, and every object only it referenced (older than the 24 h grace) was deleted.
+  Fix: the mark phase reads through `pooled.manifest_files_strict` (raises), and any
+  failure aborts the sweep with an `error` and no `last_gc` stamp, so it retries.
+  Tests: `test_backup_pooled.py::test_sweep_refuses_when_a_manifest_*`,
+  `test_backup_cloud.py::test_a_failed_manifest_get_does_not_sweep_its_objects`.
 
 - [x] **Surface the destination's hardlink capability in the backup UI**
   *(done 2026-08-02, `fix/backup-destination-probe`)*. `create_snapshot` probed the

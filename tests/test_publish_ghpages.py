@@ -51,12 +51,20 @@ def _bare_repo(tmp_path: Path) -> str:
     return bare.as_uri()
 
 
+def _own(site: Path) -> Path:
+    """Record every file now in `site` as rendered by M110 (what a render does)."""
+    from m110.publish import site as pub_site
+    pub_site.write_manifest(site, [p.relative_to(site).as_posix()
+                                   for p in site.rglob("*") if p.is_file()])
+    return site
+
+
 def _site(tmp_path: Path, marker: str = "v1") -> Path:
     site = tmp_path / "site"
     (site / "img").mkdir(parents=True, exist_ok=True)
     (site / "index.html").write_text(f"<html>{marker}</html>")
     (site / "img" / "hero.jpg").write_bytes(b"\xff\xd8jpg")
-    return site
+    return _own(site)
 
 
 def _branch_file(remote: str, branch: str, path: str) -> bytes | None:
@@ -104,6 +112,33 @@ def test_deploy_refuses_unrendered_dir(tmp_path):
     empty.mkdir()
     with pytest.raises(PublishError, match="index.html"):
         ghpages.deploy(empty, remote)
+
+
+@needs_git
+def test_deploy_pushes_only_what_m110_rendered(tmp_path):
+    """R-BACKUP-PUBLISH-2: `add -A` pushed every file in the folder the user
+    picked — private notes included — to a possibly public repository."""
+    remote = _bare_repo(tmp_path)
+    site = _site(tmp_path)
+    (site / "notes.txt").write_text("private")
+    (site / "img" / "mine.jpg").write_bytes(b"\xff\xd8mine")
+    for mode in ("replace", "incremental"):
+        ghpages.deploy(site, remote, mode=mode)
+        assert _branch_file(remote, "gh-pages", "index.html") == b"<html>v1</html>"
+        assert _branch_file(remote, "gh-pages", "img/hero.jpg") is not None
+        assert _branch_file(remote, "gh-pages", "notes.txt") is None
+        assert _branch_file(remote, "gh-pages", "img/mine.jpg") is None
+        assert _branch_file(remote, "gh-pages", ".m110-site.json") is None
+
+
+@needs_git
+def test_deploy_refuses_a_folder_m110_has_no_record_of(tmp_path):
+    remote = _bare_repo(tmp_path)
+    site = _site(tmp_path)
+    (site / ".m110-site.json").unlink()
+    with pytest.raises(PublishError, match="Publish the site to this folder first"):
+        ghpages.deploy(site, remote)
+    assert _branch_file(remote, "gh-pages", "index.html") is None
 
 
 @needs_git
@@ -180,7 +215,7 @@ def _site_n(tmp_path: Path, n: int, marker: str = "v1") -> Path:
     (site / "index.html").write_text(f"<html>{marker}</html>", encoding="utf-8")
     for i in range(n):
         (site / "img" / f"{i}.jpg").write_bytes(b"\xff\xd8" + bytes([i]) * 4096)
-    return site
+    return _own(site)
 
 
 @needs_git

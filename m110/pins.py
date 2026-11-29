@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import tomllib
 
-from . import config
+from . import config, tomlstr
 
 PIN = "pin"
 DEPRIORITIZE = "deprioritize"
@@ -74,7 +74,7 @@ def deprioritized_slugs() -> set[str]:
 
 def _quote(s: str) -> str:
     """A TOML basic-string key (slugs can carry apostrophes / spaces)."""
-    return '"' + str(s).replace("\\", "\\\\").replace('"', '\\"') + '"'
+    return tomlstr.basic_string(s)
 
 
 def _write(pins: dict[str, str]) -> None:

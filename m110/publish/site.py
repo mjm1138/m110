@@ -3,51 +3,116 @@
 applies the publish selection/privacy filters, and writes a self-contained
 static website (no server needed) to `options.output_dir`.
 
+**Ownership of the output folder** (R-BACKUP-PUBLISH-2). The user picks the
+folder, so the renderer never assumes it owns all of it. Every render records the
+files it wrote in `.m110-site.json` (`MANIFEST_NAME`); the stale sweep deletes only
+files a *previous* render listed there, and the GitHub Pages deploy pushes only
+the listed files. A non-empty folder with neither a manifest nor an M110-built
+`index.html` is refused before anything is written.
+
 Qt-free. Jinja2 + markdown are lazy-imported (the optional `publish` extra); a
 clear `PublishDepsMissing` is raised when they're absent.
 """
 from __future__ import annotations
 
+import json
+import os
 import shutil
 from datetime import datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from .. import build_images, catalog, derived, objects
 from . import images as pub_images
 from . import select
-from .errors import PublishDepsMissing
+from .errors import PublishDepsMissing, PublishError
 
 TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
 _PROC_STATUS_RANK = {"out_of_date": 0, "not_processed": 1, "up_to_date": 2,
                      "dismissed": 3}
-# Top-level pages the renderer may emit (beyond the always-present index.html) —
-# swept when a re-render with fewer sections no longer produces them.
-_OPTIONAL_PAGES = ("summary.html", "sessions.html", "processing.html",
-                   "journal.html")
+
+# The renderer's record of what it wrote into the output folder (see module doc).
+MANIFEST_NAME = ".m110-site.json"
+# Every page M110 has ever rendered carries this in its footer (`_base.html`), so
+# a folder published before the manifest existed is still recognised as ours.
+_LEGACY_SIGNATURE = "Built with M110"
+# OS litter that doesn't make a folder "someone else's".
+_JUNK_NAMES = {".DS_Store", "Thumbs.db", "desktop.ini"}
 
 
-def _sweep_stale(out: Path, emitted: set[str]):
-    """Delete previously-rendered files this render did not emit, so the output
-    folder (and anything deployed from it) always mirrors the current options —
-    unchecking a section or narrowing the gallery level genuinely shrinks the
-    site. Only renderer-owned locations are touched: everything under `img/`
-    and `objects/` (fully generated), and the known top-level pages."""
-    for sub in ("img", "objects"):
-        base = out / sub
-        if not base.is_dir():
-            continue
-        for f in sorted(base.rglob("*"), reverse=True):   # depth-first
-            rel = f.relative_to(out).as_posix()
-            if f.is_file() and rel not in emitted:
-                f.unlink()
-            elif f.is_dir():
+def _safe_rel(rel) -> bool:
+    """A manifest entry is only honoured if it stays inside the output folder."""
+    if not isinstance(rel, str) or not rel or "\\" in rel:
+        return False
+    p = PurePosixPath(rel)
+    return (not p.is_absolute() and ".." not in p.parts
+            and p.parts[0] not in (".git", MANIFEST_NAME))
+
+
+def read_manifest(out: Path) -> set[str] | None:
+    """Out-relative paths the last render wrote, or None when the folder has no
+    (readable) manifest. Entries that would escape the folder are dropped."""
+    try:
+        data = json.loads((Path(out) / MANIFEST_NAME).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    files = data.get("files") if isinstance(data, dict) else None
+    if not isinstance(files, list):
+        return None
+    return {f for f in files if _safe_rel(f)}
+
+
+def write_manifest(out: Path, files) -> None:
+    out = Path(out)
+    tmp = out / (MANIFEST_NAME + ".tmp")
+    tmp.write_text(json.dumps({"generator": "M110", "files": sorted(files)},
+                              indent=1) + "\n", encoding="utf-8")
+    os.replace(tmp, out / MANIFEST_NAME)
+
+
+def _claim_output_dir(out: Path) -> set[str]:
+    """The files a previous render wrote here (to sweep against), after checking
+    the folder is M110's to write into. Raises PublishError, writing nothing,
+    for a non-empty folder M110 didn't create."""
+    previous = read_manifest(out)
+    if previous is not None:
+        return previous
+    if not out.exists():
+        return set()
+    if not out.is_dir():
+        raise PublishError(f"The site folder {out} is a file, not a folder.")
+    if not any(c.name not in _JUNK_NAMES for c in out.iterdir()):
+        return set()
+    try:
+        legacy = _LEGACY_SIGNATURE in (out / "index.html").read_text(
+            encoding="utf-8", errors="replace")
+    except OSError:
+        legacy = False
+    if legacy:
+        return set()        # published before the manifest: ours, sweep nothing
+    raise PublishError(
+        f"The site folder {out} already has files M110 didn't put there. "
+        "Publishing replaces and deletes files in its folder, so choose an "
+        "empty folder (or a new one) for the site.")
+
+
+def _sweep_stale(out: Path, emitted: set[str], previous: set[str]):
+    """Delete files the previous render wrote that this one did not, so the
+    output folder (and anything deployed from it) always mirrors the current
+    options — unchecking a section or narrowing the gallery level genuinely
+    shrinks the site. Only files listed in the previous render's manifest are
+    ever touched; anything else in the folder is left alone. Directories left
+    empty by the sweep are removed."""
+    for rel in sorted(previous - emitted, reverse=True):
+        f = out / rel
+        if f.is_file() or f.is_symlink():
+            f.unlink()
+            parent = f.parent
+            while parent != out:
                 try:
-                    f.rmdir()                              # empty dirs only
+                    parent.rmdir()                         # empty dirs only
                 except OSError:
-                    pass
-    for page in _OPTIONAL_PAGES:
-        if page not in emitted:
-            (out / page).unlink(missing_ok=True)
+                    break
+                parent = parent.parent
 
 
 def _require_deps():
@@ -108,6 +173,7 @@ def render(options, *, should_cancel=None, progress=None, status=None,
     proc_folders = processing.get("folders", {})
 
     out = options.output_dir
+    previous = _claim_output_dir(out)
     img_dir = out / "img"
     (out / "objects").mkdir(parents=True, exist_ok=True)
     img_dir.mkdir(parents=True, exist_ok=True)
@@ -211,9 +277,13 @@ def render(options, *, should_cancel=None, progress=None, status=None,
               out / "objects" / f"{o['slug']}.html", root="../")
         n_pages += 1
 
-    # A cancelled render has an incomplete emit set — never sweep on it.
+    # A cancelled render has an incomplete emit set — never sweep on it, and
+    # keep owning both what the last render and this partial one wrote.
     if not cancelled():
-        _sweep_stale(out, emitted)
+        _sweep_stale(out, emitted, previous)
+        write_manifest(out, emitted)
+    else:
+        write_manifest(out, previous | emitted)
 
     return {"pages": n_pages, "objects": len(objs), "images": n_images,
             "output_dir": str(out)}

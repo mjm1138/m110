@@ -940,6 +940,56 @@ def test_restack_is_the_one_thing_that_keeps_the_scratch(
     assert (proc / "r_bkg_pp_lights_00001.fit").exists()
 
 
+def _run_loose_folder(tmp_path, monkeypatch, *, seed_process):
+    """`m110-stack <parent>/raw` over a loose folder of subs: `working` is the
+    PARENT, so `<parent>/process/` is wherever that folder happens to have one."""
+    import sys
+    from m110 import stacking as st
+
+    parent = tmp_path / "M42"
+    raw = parent / "raw"
+    for i in range(2):
+        _sub(raw / f"Light_{i}.fit", OBJECT="M42")
+    proc = parent / "process"
+    if seed_process:
+        proc.mkdir(parents=True)
+        (proc / "mine.txt").write_text("my own processing notes")
+
+    def fake_run(siril, working, ssf, log_path, heartbeat, on_line=None,
+                 on_raw=None):
+        (working / "process").mkdir(exist_ok=True)
+        (working / "process" / "pp_raw_.seq").write_text("S\n")
+        if "seqplatesolve" in ssf:
+            log_path.write_text("log: 2 images successfully platesolved out of "
+                                "2 included\n")
+        elif "seqapplyreg" not in ssf:
+            _sub(working / "result.fit", OBJECT="M42", STACKCNT=2)
+        return 0, []
+
+    monkeypatch.setattr(st, "run_siril", fake_run)
+    monkeypatch.setattr(st, "require_siril", lambda: "siril")
+    monkeypatch.setattr(st, "find_degenerate", lambda *a, **k: [])
+    monkeypatch.delenv("SIRIL_CLI", raising=False)
+    monkeypatch.setattr(sys, "argv", ["m110-stack", str(raw), "--run",
+                                      "--plain-name"])        # no --keep-process
+    assert st.main() == 0
+    return proc
+
+
+def test_a_successful_run_never_deletes_a_process_folder_it_did_not_make(
+        tmp_path, monkeypatch, capsys):
+    """R-PROCESSING-1: the post-run cleanup was an unguarded rmtree, so the
+    user's own <parent>/process/ was deleted after a successful stack."""
+    proc = _run_loose_folder(tmp_path, monkeypatch, seed_process=True)
+    assert (proc / "mine.txt").read_text() == "my own processing notes"
+    assert "wasn't a Siril scratch" in capsys.readouterr().out
+
+
+def test_a_successful_run_still_cleans_its_own_scratch(tmp_path, monkeypatch):
+    proc = _run_loose_folder(tmp_path, monkeypatch, seed_process=False)
+    assert not proc.exists()
+
+
 def test_the_ssf_flag_writes_one_file_per_phase(tmp_path, monkeypatch, capsys):
     """One file is exactly the bug: fed to Siril as a single script, a partial
     plate solve aborts it before the solved frames are ever registered."""

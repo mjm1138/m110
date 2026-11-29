@@ -88,6 +88,15 @@ All user-initiated except the update check, all HTTPS.
   publish dialog's section toggles, the finished-only gallery default, and the
   per-object `private: true` opt-out. ✅ no injection surface (no user string reaches
   a shell); the residual is a user-judgment risk, correctly surfaced in the UI.
+  **Fixed 2026-11-29 (readability audit R-BACKUP-PUBLISH-2):** the deploy staged the
+  output folder with `git add -A`, and the renderer's stale sweep unlinked anything
+  under `img/`/`objects/` it hadn't just emitted — both assumed the user-chosen folder
+  was M110's alone, so unrelated files in it were deleted or pushed to the (possibly
+  public) repo. Now the renderer records what it wrote in `.m110-site.json`, the sweep
+  deletes only files a previous render listed (entries escaping the folder are
+  ignored), the deploy stages only listed files (`--literal-pathspecs add -f
+  --pathspec-from-file`), and a non-empty folder with neither a manifest nor an
+  M110-built `index.html` is refused before anything is written.
 
 ### 2.2 Subprocess use
 

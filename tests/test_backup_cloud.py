@@ -162,6 +162,30 @@ def test_narrowing_scope_does_not_delete_the_frames_yet(tmp_path, monkeypatch, c
     assert len([k for k in cloud.objects if "/objects/" in k]) == objects_before
 
 
+def test_a_failed_manifest_get_does_not_sweep_its_objects(tmp_path, monkeypatch,
+                                                         cloud):
+    """R-BACKUP-PUBLISH-1 on a bucket: a manifest GET that fails (a 500 after
+    retries) must abort the sweep, not mark the snapshot as referencing nothing."""
+    from tests._fake_s3 import FakeClientError
+    _store(tmp_path, monkeypatch)
+    _snap(scope=backup.SCOPE_EVERYTHING)
+    older = backup.list_snapshots(DEST)[0]
+    objects_before = len([k for k in cloud.objects if "/objects/" in k])
+    _snap(scope=backup.SCOPE_ESSENTIALS)
+
+    real = cloud.get_object
+
+    def failing(*, Bucket, Key):
+        if Key.endswith(older.ref.key):
+            raise FakeClientError("InternalError")
+        return real(Bucket=Bucket, Key=Key)
+    monkeypatch.setattr(cloud, "get_object", failing)
+
+    res = backup.sweep_objects(DEST, now=9_999_999_999)
+    assert res["swept"] == 0 and "error" in res
+    assert len([k for k in cloud.objects if "/objects/" in k]) == objects_before
+
+
 def test_the_snapshot_records_its_own_scope(tmp_path, monkeypatch, cloud):
     """A restore has to be able to say what a backup did and didn't contain."""
     _store(tmp_path, monkeypatch)
