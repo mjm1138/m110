@@ -79,3 +79,25 @@ def test_crash_dialog_constructs_and_copies(qapp):
         assert {"Copy report", "Report a problem…", "Continue", "Quit M110"} <= labels
     finally:
         dlg.deleteLater()
+
+
+def test_a_store_file_error_is_a_warning_once_not_a_crash(qapp, monkeypatch):
+    """R-UI-SHELL-5: a refused save (e.g. settings.json unreadable on every
+    splitter move) shows one plain warning, never the crash dialog."""
+    from m110 import config
+    shown, crashed = [], []
+    monkeypatch.setattr(error_report, "_dispatcher", error_report._Dispatcher())
+    monkeypatch.setattr(error_report, "_told_store_errors", set())
+    monkeypatch.setattr(error_report, "show_store_error", shown.append)
+    monkeypatch.setattr(error_report, "_show_crash_dialog", crashed.append)
+    # the queued connection was bound at construction; rebind to the patch
+    error_report._dispatcher.notice_requested.disconnect()
+    error_report._dispatcher.notice_requested.connect(shown.append)
+    for _ in range(3):
+        try:
+            raise config.SettingsUnreadable("Couldn't read M110's settings file (x)")
+        except config.SettingsUnreadable:
+            error_report.handle_exception(*sys.exc_info())
+    qapp.processEvents()
+    assert shown == ["Couldn't read M110's settings file (x)"]
+    assert crashed == []

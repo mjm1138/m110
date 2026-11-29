@@ -1110,6 +1110,34 @@ dark from the 20 matching raw 30 s darks and calibrated with it.
   **Still open:** `_apply_set_weights` splats unknown weight keys into a `TypeError`
   (fails closed, wrong message).
 
+- [x] **A malformed `library.toml` read as an empty Library at ~12 sites, and the UI
+  handled it three ways** (done — readability audit R-X-5 + R-UI-SHELL-5, 2026-11-29).
+  `except Exception: lib = {}` around `catalog.load_library` let ingest file frames
+  without the Library (wrong `Images/<target>/`), `objects.object_folder_name` fall back
+  to the raw slug (journal reads/writes in `Objects/<slug>/`, not `Objects/<id>/`),
+  and `prioritize.build_contexts` rank without it and cache that in `prioritized.json`;
+  in the UI, `CatalogPage`/`JournalPage` construction raised out of `MainWindow()`
+  while Overview/Planning/Import silently showed nothing. Fix: one display reader,
+  `catalog.library_or_empty()` (absent or malformed → `{}`, malformed logged), for
+  read-only views only (Overview, Planning, Journal, Library page build/reload, Import
+  pickers, sky map, field-guide names, `load_coords`, ingest's identification hints).
+  Everything that files, writes or caches reads strictly and lets `LibraryParseError`
+  through: ingest's routing (`ingest._library()`: `canonical_target`, the raw-FITS
+  folder fallback, the Siril-preset claim), `object_folder_name`/`journal_path`/
+  `read_journal_text`/`has_notes`, `build_contexts` (`refresh_prioritized` logs and
+  writes nothing). `objects.read_journal` — display — returns `({}, "")` (logged)
+  instead. The user is told once, by the shell: the sync fails with the file and line
+  in the status bar. Undo's `SetPinCommand`/`RemoveFromLibraryCommand` catch
+  `LibraryParseError`/`StoreFileUnreadable`, mark themselves obsolete (so the stack
+  doesn't record a change that never happened) and show "Couldn't save the change".
+  Store-file errors that reach the excepthook (`SettingsUnreadable`,
+  `StoreFileUnreadable`, `LibraryParseError`) show a plain warning, once per message,
+  not the crash dialog. Tests: `tests/test_library_unreadable.py`,
+  `test_ui_shell.py::test_the_window_builds_and_reloads_with_a_malformed_library`,
+  `::test_a_refused_pin_is_not_recorded_and_says_why`,
+  `::test_a_refused_library_removal_is_not_recorded`,
+  `test_ui_error_report.py::test_a_store_file_error_is_a_warning_once_not_a_crash`.
+
 - [ ] **Metadata enrichment: discoverability + smarter sources.** Today the offline
   reference fill is effectively automatic (a capture → `add_captured_objects` pulls full
   reference metadata), and online (Simbad) enrichment is a deliberate **explicit** action —

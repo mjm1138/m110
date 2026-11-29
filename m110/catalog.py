@@ -11,11 +11,14 @@ data.
 """
 from __future__ import annotations
 
+import logging
 import re
 import tomllib
 import warnings
 
 from . import config, tomlstr
+
+_log = logging.getLogger("m110")
 
 _M = re.compile(r"^M\s*(\d+)$")
 _C = re.compile(r"^C\s*(\d+)$")
@@ -78,6 +81,21 @@ def load_library() -> dict[str, dict]:
             f"{config.LIBRARY_TOML} is not valid TOML: {e}\n"
             "Fix the hand-edit in that file (note: TOML booleans are lowercase "
             "`true`/`false`, not `True`/`False`) and try again.") from e
+
+
+def library_or_empty() -> dict[str, dict]:
+    """`load_library` for a **read-only view** that should still draw when the
+    Library can't be read: absent → ``{}``, malformed → ``{}`` **logged**. Never
+    feed the result to a writer or a filing decision — those call `load_library`
+    and let `LibraryParseError` through (R-X-5). The UI's notice of a malformed
+    file is the sync failure (MainWindow status bar), not each page."""
+    try:
+        return load_library()
+    except FileNotFoundError:
+        return {}
+    except LibraryParseError as exc:
+        _log.warning("Library unreadable; showing it as empty: %s", exc)
+        return {}
 
 
 def _dedupe_catalog_text(text: str) -> str | None:
@@ -335,12 +353,9 @@ def load_coords() -> dict[str, tuple[float, float]]:
     for slug, e in load_reference().items():
         if e.get("ra_deg") is not None and e.get("dec_deg") is not None:
             out[slug] = (float(e["ra_deg"]), float(e["dec_deg"]))
-    try:
-        for slug, e in load_library().items():
-            if e.get("ra_deg") is not None and e.get("dec_deg") is not None:
-                out[slug] = (float(e["ra_deg"]), float(e["dec_deg"]))
-    except Exception:
-        pass
+    for slug, e in library_or_empty().items():     # the reference still answers
+        if e.get("ra_deg") is not None and e.get("dec_deg") is not None:
+            out[slug] = (float(e["ra_deg"]), float(e["dec_deg"]))
     return out
 
 

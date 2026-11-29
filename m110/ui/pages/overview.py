@@ -532,10 +532,7 @@ class OverviewPage(QScrollArea):
         members = goals_mod.goal_members(gid)
         # A goal scoped to one telescope ticks only what that telescope captured.
         totals = goals_mod.scoped_totals(totals, goals_mod.goal_scope(gid))
-        try:
-            lib = catalog.load_library()
-        except Exception:
-            lib = {}
+        lib = catalog.library_or_empty()
         ref = catalog.load_reference()
         pin_state = pins.load()
         tbl = make_table(["Object", "Name", "Captured", "Deep"])
@@ -745,7 +742,7 @@ class OverviewPage(QScrollArea):
     # ---- priority rows (manual pins only — the auto-prioritizer isn't shipped, so
     # the legacy priorities.toml source is intentionally not read here) ----
     def _priority_rows(self) -> list[dict]:
-        cat = catalog.load_library()
+        cat = catalog.library_or_empty()
         by_slug = derived.totals_by_slug()
         rows = []
         for slug in sorted(pins.pinned_slugs()):

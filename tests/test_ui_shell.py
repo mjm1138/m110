@@ -709,3 +709,60 @@ def test_appkit_owns_full_screen_on_macos(tmp_path, monkeypatch, qapp):
         assert win.accessibleName() == "M110"
     finally:
         win.deleteLater(); qapp.processEvents()
+
+
+# ── R-X-5 / R-UI-SHELL-5: an unreadable store file, one way ─────────────────
+
+_BROKEN_LIBRARY = "[catalog.m31]\nid = \"M31\"\npublish = True\n"
+
+
+def test_the_window_builds_and_reloads_with_a_malformed_library(tmp_path, monkeypatch, qapp):
+    """Every page draws an empty Library rather than raising out of MainWindow
+    construction or a half-finished reload; the sync is what reports it."""
+    root = seed_root(tmp_path, monkeypatch)
+    seed_capture(root)
+    config.LIBRARY_TOML.write_text(_BROKEN_LIBRARY, encoding="utf-8")
+    win = _window(qapp)
+    try:
+        assert win.catalog._cat == {}
+        for p in win.pages:
+            p.reload()
+        qapp.processEvents()
+    finally:
+        win.deleteLater(); qapp.processEvents()
+
+
+def test_a_refused_pin_is_not_recorded_and_says_why(tmp_path, monkeypatch, qapp):
+    from PySide6.QtGui import QUndoStack
+    from m110 import pins
+    from m110.ui import undo
+    seed_root(tmp_path, monkeypatch)
+    garbage = b'[pins]\n"m31" = "pin\n'
+    config.PINS_TOML.write_bytes(garbage)
+    told = []
+    monkeypatch.setattr(undo, "tell_refused", told.append)
+    stack = QUndoStack()
+    monkeypatch.setattr(undo, "_STACK", stack)
+    changed = []
+    undo.run(undo.SetPinCommand("m42", pins.PIN, lambda: changed.append(1)))
+    qapp.processEvents()
+    assert config.PINS_TOML.read_bytes() == garbage
+    assert stack.count() == 0 and not stack.canUndo()
+    assert changed == []
+    assert told and "pins.toml" in told[0]
+
+
+def test_a_refused_library_removal_is_not_recorded(tmp_path, monkeypatch, qapp):
+    from PySide6.QtGui import QUndoStack
+    from m110.ui import undo
+    seed_root(tmp_path, monkeypatch)
+    config.LIBRARY_TOML.write_text(_BROKEN_LIBRARY, encoding="utf-8")
+    told = []
+    monkeypatch.setattr(undo, "tell_refused", told.append)
+    stack = QUndoStack()
+    monkeypatch.setattr(undo, "_STACK", stack)
+    undo.run(undo.RemoveFromLibraryCommand("m31"))
+    qapp.processEvents()
+    assert config.LIBRARY_TOML.read_text(encoding="utf-8") == _BROKEN_LIBRARY
+    assert stack.count() == 0
+    assert told and "library.toml" in told[0]

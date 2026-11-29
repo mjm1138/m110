@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
 from m110 import (config, derived, devices, goals, integration_goals, objects, pins,
                   processing, siril, skymap, catalog as catalog_mod)
 from m110.catalog import (
-    load_library, catalog_sort_key, season_sort_key, object_identifiers,
+    library_or_empty, load_library, catalog_sort_key, season_sort_key, object_identifiers,
     object_label, list_bundled_catalogs,
 )
 from m110.ui import undo
@@ -88,7 +88,7 @@ class CatalogPage(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._cat = load_library()
+        self._cat = library_or_empty()       # a malformed file: the sync reports it
         self._totals = derived.totals_by_slug()
         self._sort_col = 0
         self._sort_order = Qt.AscendingOrder
@@ -263,7 +263,7 @@ class CatalogPage(QWidget):
         return self._stat.text()
 
     def reload(self):
-        new_cat = load_library()
+        new_cat = library_or_empty()
         new_totals = derived.totals_by_slug()
         changed = (new_cat != self._cat) or (new_totals != self._totals)
         self._cat, self._totals = new_cat, new_totals

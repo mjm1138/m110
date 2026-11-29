@@ -153,13 +153,33 @@ class ErrorReportDialog(QDialog):
 class _Dispatcher(QObject):
     """Marshals a crash report from any thread onto the GUI thread (queued)."""
     show_requested = Signal(str)
+    notice_requested = Signal(str)
 
     def __init__(self):
         super().__init__()
         self.show_requested.connect(self._show, Qt.QueuedConnection)
+        self.notice_requested.connect(show_store_error, Qt.QueuedConnection)
 
     def _show(self, report: str):
         _show_crash_dialog(report)
+
+
+# A store file M110 refused to read or rewrite (settings.json, a TOML store,
+# library.toml) isn't a crash: the message already names the file and the fix.
+# Shown as a plain warning, once per distinct message per session, so a refused
+# save on every splitter move can't stack dialogs (R-X-5 / R-UI-SHELL-5).
+_told_store_errors: set[str] = set()
+
+
+def is_store_file_error(exc: BaseException) -> bool:
+    from m110 import catalog, config, tomlstr
+    return isinstance(exc, (catalog.LibraryParseError, config.SettingsUnreadable,
+                            tomlstr.StoreFileUnreadable))
+
+
+def show_store_error(message: str) -> None:
+    from PySide6.QtWidgets import QMessageBox
+    QMessageBox.warning(QApplication.activeWindow(), "M110 couldn't save that", message)
 
 
 def _show_crash_dialog(report: str):
@@ -181,6 +201,13 @@ def handle_exception(exctype, value, tb, *, thread_name: str | None = None) -> s
     if issubclass(exctype, KeyboardInterrupt):
         sys.__excepthook__(exctype, value, tb)
         return None
+    if is_store_file_error(value):
+        msg = str(value)
+        _log.warning("Refused: %s", msg)
+        if _dispatcher is not None and msg not in _told_store_errors:
+            _told_store_errors.add(msg)
+            _dispatcher.notice_requested.emit(msg)      # queued: never mid-handler
+        return msg
     where = f" (thread {thread_name})" if thread_name else ""
     _log.critical("Uncaught exception%s", where, exc_info=(exctype, value, tb))
     report = build_report((exctype, value, tb))

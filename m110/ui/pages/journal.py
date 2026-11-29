@@ -81,7 +81,7 @@ class JournalPage(QWidget):
     def reload(self):
         self._clear()
         bs = derived.totals_by_slug()
-        cat = catalog.load_library()
+        cat = catalog.library_or_empty()
 
         entries: list[tuple[float, str]] = []
         for slug in bs:

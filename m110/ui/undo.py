@@ -13,11 +13,32 @@ simply runs, so a page built standalone in a test behaves as before.
 """
 from __future__ import annotations
 
+import logging
 from typing import Callable
 
+from PySide6.QtCore import QTimer
 from PySide6.QtGui import QUndoCommand, QUndoStack
 
+from m110 import catalog, tomlstr
+
+_log = logging.getLogger("m110")
 _STACK: QUndoStack | None = None
+
+# A store file that can't be read refuses the write (R-X-5). The command then
+# marks itself obsolete — `QUndoStack` drops an obsolete command after redo/undo
+# instead of recording a change that never happened — and the user is told why.
+_REFUSED = (catalog.LibraryParseError, tomlstr.StoreFileUnreadable)
+
+
+def _refused(cmd: QUndoCommand, exc: Exception) -> None:
+    cmd.setObsolete(True)
+    _log.warning("%s refused: %s", cmd.text(), exc)
+    QTimer.singleShot(0, lambda: tell_refused(str(exc)))   # never a modal mid-push
+
+
+def tell_refused(message: str) -> None:
+    from PySide6.QtWidgets import QApplication, QMessageBox
+    QMessageBox.warning(QApplication.activeWindow(), "Couldn't save the change", message)
 
 
 def install(stack: QUndoStack | None) -> None:
@@ -60,12 +81,20 @@ class SetPinCommand(QUndoCommand):
 
     def redo(self):
         from m110 import pins
-        pins.set_state(self._slug, self._new)
+        try:
+            pins.set_state(self._slug, self._new)
+        except _REFUSED as exc:
+            _refused(self, exc)
+            return
         self._on_change()
 
     def undo(self):
         from m110 import pins
-        pins.set_state(self._slug, self._old)
+        try:
+            pins.set_state(self._slug, self._old)
+        except _REFUSED as exc:
+            _refused(self, exc)
+            return
         self._on_change()
 
 
@@ -74,19 +103,25 @@ class RemoveFromLibraryCommand(QUndoCommand):
     back. The journal under `Objects/` is never touched either way."""
 
     def __init__(self, slug: str, on_change: Callable[[], None] = _noop):
-        from m110 import catalog
         self._slug = slug
-        self._entry = dict(catalog.load_library().get(slug, {}))
+        # Display only (the label); redo re-reads strictly and refuses.
+        self._entry = dict(catalog.library_or_empty().get(slug, {}))
         self._on_change = on_change
         super().__init__(f"Remove {self._entry.get('id') or slug} from Library")
 
     def redo(self):
-        from m110 import catalog
-        catalog.remove_library_entry(self._slug)
+        try:
+            catalog.remove_library_entry(self._slug)
+        except _REFUSED as exc:
+            _refused(self, exc)
+            return
         self._on_change()
 
     def undo(self):
-        from m110 import catalog
-        if self._entry and self._slug not in catalog.load_library():
-            catalog.add_library_entry(self._slug, self._entry)
+        try:
+            if self._entry and self._slug not in catalog.load_library():
+                catalog.add_library_entry(self._slug, self._entry)
+        except _REFUSED as exc:
+            _refused(self, exc)
+            return
         self._on_change()

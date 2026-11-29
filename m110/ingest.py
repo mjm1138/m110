@@ -27,6 +27,17 @@ from . import capture_profiles, catalog, config, devices, hints, media
 
 _log = logging.getLogger("m110")
 
+
+def _library() -> dict:
+    """The Library for a **filing** decision (which Images/<target>/ a frame goes
+    to). Absent → ``{}``; a malformed library.toml raises `LibraryParseError`
+    rather than reading as empty, which would silently file frames under the
+    wrong target (R-X-5). Identification *hints* use `catalog.library_or_empty`."""
+    try:
+        return catalog.load_library()
+    except FileNotFoundError:
+        return {}
+
 try:
     import tomllib
 except ImportError:  # pragma: no cover - py<3.11
@@ -312,10 +323,7 @@ def canonical_target(name: str) -> str:
         folded = canonical_target(base) + norm[len(base):]
         return _existing_image_dir(folded) or folded
 
-    try:
-        cat = catalog.load_library()
-    except Exception:
-        cat = {}
+    cat = _library()
     ref = catalog.load_reference()
 
     # A folder named from a *non-primary* catalog ("C 34", because the target was
@@ -467,10 +475,7 @@ def annotate_pointing(groups: list[IngestGroup], should_cancel=None,
     coords = catalog.load_coords()
     if not coords:
         return groups
-    try:
-        cat = catalog.load_library()
-    except Exception:
-        cat = {}
+    cat = catalog.library_or_empty()     # hints only
     for i, g in enumerate(groups, 1):
         if should_cancel and should_cancel():
             break
@@ -1090,10 +1095,7 @@ def _classify_raw_dir(src_dir: Path, name: str, action: str,
     # a loose sub has no usable header (no IMAGETYP and no OBJECT), route it by the
     # folder name — but only if that resolves to a known catalog object, so a date/
     # session-named folder of headerless files isn't turned into a junk target (#57).
-    try:
-        _lib = catalog.load_library()
-    except Exception:
-        _lib = {}
+    _lib = _library()
     folder_obj = _project_object(name)
     folder_is_object = _slug_for_object(folder_obj, _lib) is not None
     buckets: dict[tuple, list[str]] = {}          # (kind, obj, source) → files
@@ -1241,10 +1243,7 @@ def _claim_siril_preset(src_dir: Path, name: str, action: str,
               if (name.lower() == "presets" or name.lower() in _STORE_SUBDIR_KIND)
               else name)
     obj = canonical_target(re.sub(r"_sub$", "", holder))
-    try:
-        lib = catalog.load_library()
-    except Exception:
-        lib = {}
+    lib = _library()
     if _slug_for_object(obj, lib) is None:
         return []
     handled.add(_NAZTRONOMY_PRESET)
@@ -1498,10 +1497,7 @@ def scan_holding(should_cancel=None) -> list[IngestOp]:
     # `group_ops` yields one row per object. Frames with no readable identity keep
     # object="" and bundle per folder. Coords/library loaded once.
     coords = catalog.load_coords()
-    try:
-        cat = catalog.load_library()
-    except Exception:
-        cat = {}
+    cat = catalog.library_or_empty()     # suggestions only; you assign
     ref = catalog.load_reference()
     ops: list[IngestOp] = []
     for dirpath, dirnames, files in os.walk(base):
@@ -1605,10 +1601,7 @@ def identify_holding(group: IngestGroup, coords: dict | None = None,
     if coords is None:
         coords = catalog.load_coords()
     if cat is None:
-        try:
-            cat = catalog.load_library()
-        except Exception:
-            cat = {}
+        cat = catalog.library_or_empty()      # suggestions only
     ref = catalog.load_reference()
 
     def _disp_id(slug: str) -> str:
@@ -1668,10 +1661,7 @@ def annotate_holding(groups: list[IngestGroup], should_cancel=None) -> list[dict
     """`identify_holding` for each group, sharing one coords/library load. Parallel
     to `groups`. Reads one frame per group (cheap; the holding area is local)."""
     coords = catalog.load_coords()
-    try:
-        cat = catalog.load_library()
-    except Exception:
-        cat = {}
+    cat = catalog.library_or_empty()     # suggestions only
     out = []
     for g in groups:
         if should_cancel and should_cancel():

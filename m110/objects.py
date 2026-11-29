@@ -6,10 +6,13 @@ the `config` module) so they're overridable and testable.
 """
 from __future__ import annotations
 
+import logging
 import re
 from pathlib import Path
 
 from . import catalog, config
+
+_log = logging.getLogger("m110")
 
 _HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 _ORDERED_RE = re.compile(r"\d+\.\s")
@@ -71,10 +74,12 @@ def strip_title_heading(body: str) -> str:
 
 def object_folder_name(slug: str) -> str:
     """Human-friendly folder name for a catalog slug — the catalog `id`
-    (e.g. 'm101' → 'M101'), falling back to the slug if unknown."""
+    (e.g. 'm101' → 'M101'), falling back to the slug if unknown. A malformed
+    library.toml raises `catalog.LibraryParseError`: guessing the slug would
+    point journal reads and writes at the wrong folder (R-X-5)."""
     try:
         obj_id = catalog.load_library().get(slug, {}).get("id") or slug
-    except Exception:
+    except FileNotFoundError:
         obj_id = slug
     return obj_id.replace("/", "-").strip()
 
@@ -104,8 +109,10 @@ def has_notes(slug: str) -> bool:
     """True if the user has actually written notes for this object — i.e. the
     journal body has real prose beyond the generated stub (the `# id — name`
     heading + the boilerplate HTML comment). Used to decide whether a goal
-    deactivation may prune an object from the Library (annotated objects stay)."""
+    deactivation may prune an object from the Library (annotated objects stay).
+    Strict: a malformed library.toml raises rather than reading as "no notes"."""
     import re as _re
+    journal_path(slug)              # raises LibraryParseError; read_journal wouldn't
     _, body = read_journal(slug)
     if not body.strip():
         return False
@@ -119,8 +126,16 @@ def read_journal(slug: str) -> tuple[dict, str]:
 
     Frontmatter is parsed loosely (simple `key: value`, quotes stripped) — enough
     for display fields like `hero_caption`. Missing file → ({}, "").
+
+    A display read: with library.toml malformed, the folder can't be named, so
+    it reads as ({}, "") (logged) rather than guessing one. Writers resolve the
+    path themselves (`journal_path`, `read_journal_text`) and raise (R-X-5).
     """
-    p = journal_path(slug)
+    try:
+        p = journal_path(slug)
+    except catalog.LibraryParseError as exc:
+        _log.warning("Journal for %s not shown: %s", slug, exc)
+        return {}, ""
     if not p.is_file():
         return {}, ""
     text = p.read_text(encoding="utf-8")

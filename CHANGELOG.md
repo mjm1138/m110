@@ -58,6 +58,15 @@ changes a **user** would notice, per release.
   journal note naming an object that isn't in your library is now refused, both
   when the assistant proposes it and again when you accept it, instead of being
   written as is.
+- **A typo in your library file no longer stops M110 from opening, or files
+  things in the wrong place.** If `library.toml` couldn't be read (a hand-edit
+  like `True` instead of `true`), M110 could fail to open, show some pages
+  empty without saying why, file newly imported frames under the wrong object,
+  or put journal notes in the wrong folder. Now every page opens (showing an
+  empty library), Sync reports which line of which file to fix, and anything that
+  would import, save notes or change the library waits until the file is fixed.
+  Pins and library removals that can't be saved say so, and aren't added to
+  Edit › Undo.
 
 ### Security
 - **Publishing could delete or upload files that weren't part of your site.**
