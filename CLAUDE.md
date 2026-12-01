@@ -328,9 +328,9 @@ wrong) is under the same heading in DONE.md's archived reference.
 - Cross-thread Qt only via signals; never touch widgets from a worker.
 
 **Qt rendering & styling**
-- Never `QIcon(path)` for a fixed-size icon — JPEGs decode straight to the target
-  size and squash; PNGs don't, so a synthetic test passes. Use `ThumbnailLoader` /
-  `detail._square_icon`.
+- Never `QIcon(path)` for a fixed-size icon — before Qt 6.12.1 JPEGs decode straight
+  to the target size and squash (pyproject still admits those Qt versions); PNGs
+  don't, so a synthetic test passes. Use `ThumbnailLoader` / `detail._square_icon`.
 - Styling any property of a widget hands its whole rendering to QSS, sub-controls
   included (spinbox arrows need the bundled chevrons). Item check indicators are
   stylesheet-drawn on purpose — keep the `::indicator` rules and `:checked` image.
