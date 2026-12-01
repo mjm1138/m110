@@ -27,7 +27,7 @@ catalog, track, ingest, and process-prep a smart-telescope deep-sky collection.
 | 4 | **In-app assistant** (bring-your-own LLM) — MCP server over a read-only tool registry | ✅ M0 shipped *(M1 in-app transport + safe-writes open [↓](#4--in-app-assistant-bring-your-own-llm--m0-shipped))* | [`DONE.md`](DONE.md) |
 | 14 | **AstroWizard support** — a second processing workflow: hand a stack off, launch, import the finish back | 🔶 14a + 14b shipped (send-stack, and import the finish back); 14c open [↓](#14--astrowizard-support) | [`DONE.md`](DONE.md), [↓](#14--astrowizard-support) |
 | 15 | **Process with me** — guided Siril post-processing: the agent runs every deterministic step in the sandbox, the user does the judgment steps in the GUI | ⬜ open — brief written 2026-10-14; needs the processing-model decision first | [↓](#15--process-with-me-guided-siril-post-processing) |
-| 2 | **Plan-file generation** (SSC / NINA device schedules) | ⬜ open | [↓](#2--plan-file-generation-device-schedules) |
+| 2 | **Plan-file generation** (SSC / NINA device schedules) | ⬜ open *(2a N.I.N.A. template design drafted)* | [↓](#2--plan-file-generation-device-schedules) |
 | 11 | **Lights Table** (bulk sub inspection/culling) | 🔶 the `rejected/` exclusion tier shipped (#110); the view is open [↓](#11--lights-table) | [↓](#11--lights-table) |
 | 12 | **Sky map** (uranometria integration — Library Map view + publish page) | 🔶 12a/12b shipped — Library **Map** view + goal progress; 12c–12e open [↓](#12--sky-map-uranometria-integration) | [`DONE.md`](DONE.md) |
 | 13 | **Image annotation** (plate-solved object overlays; needs ASTAP) | ⬜ open — scoped, agreed with upstream ([#98](https://github.com/mjm1138/m110/issues/98)) | [↓](#13--image-annotation-plate-solved-object-overlays) |
@@ -658,6 +658,113 @@ Emit **machine** plan files from the night plan the sequencer already computes
 guide, shipped with Checkpoint B): **SSC schedule JSON** (port the existing
 Astronomy generator), **NINA Advanced Sequences** (schema capture pending),
 possibly INDI/Ekos. Validate against a real device before shipping.
+
+**2a — N.I.N.A. / PINS sequences from an imported template** — *design drafted
+2026-11-30; not started.* The use case: a user who shoots under N.I.N.A. (PINS /
+Touch'N'Stars on a Pi, or desktop N.I.N.A.) plans the night in M110 and gets an
+Advanced Sequence `.json` to load, instead of retyping targets, coordinates and
+end times.
+
+The hard part is not the targets, it is everything around them. Every user has a
+start-up procedure (connect, unpark, dew heater, darks, a wait, autofocus) and a
+shutdown, and often plugin instructions M110 has no schema for. Two ways to get
+those into the output were considered:
+
+- *A start-up/shutdown editor in M110.* Rejected: it is a second, worse copy of
+  N.I.N.A.'s sequencer editor, it can never cover plugin instructions, and it
+  breaks *Minimal main-window chrome*.
+- *Import a sequence the user already runs and treat it as a template.* Chosen.
+
+**How the template works.** An Advanced Sequence is a root container with three
+children: Start, Targets, End. On import M110 keeps:
+
+- **Start and End verbatim**, as opaque JSON. M110 never interprets them.
+- **One target container as the per-target template** (the first, unless the
+  user picks another). Its triggers, centring, autofocus and reconnect logic are
+  carried along untouched.
+- **The filter table**, read from the template's Switch Filter items (profile
+  filter name + wheel position), mapped once to M110's filter names
+  (`IRCUT`/`LP`/…) with `capture_profiles.filter_name` as the starting guess.
+
+To emit a night, M110 clones the target template once per `sequence_plan` slot
+and substitutes exactly five things: the container name, the J2000 coordinates,
+the filter, the exposure (and gain), and the end time. Everything else in the
+file is the user's own N.I.N.A. build's JSON re-emitted, so M110 does not track
+`NINA.Sequencer.dll` property names release by release.
+
+**Refuse, never guess.** Import is a read-only scan that reports which of the
+five substitution points it found in the chosen target container. A template
+with no recognisable coordinates or exposure item is refused with the missing
+piece named; M110 must never emit a sequence that silently shoots the template's
+own target. Two cases are a recorded per-template choice rather than a refusal:
+
+- *No "loop until time" condition* (the user loops by frame count): either add a
+  time condition, or convert the slot's duration to a count at that exposure.
+- *More than one exposure item* (e.g. an LRGB set): out of scope for v1, refused.
+
+**Engine.** A new Qt-free `m110/nina_plan.py`:
+
+- `scan_template(path)` → a read-only report (blocks found, substitution points,
+  filter table, what is missing). Raises on an unreadable file (*unreadable ≠
+  absent*).
+- `import_template(path, name, choices)` → copies the file into
+  `.m110_internal_data/nina_templates/<name>.json` plus a small sidecar holding
+  the choices (target container, filter map, time-vs-count). Gated writer.
+- `build_sequence(template, plan, schedule, device)` → a dict; pure, no astropy.
+  Owns the one fiddly mechanic: Newtonsoft `$id`/`$ref` links are file-global,
+  so every cloned container is renumbered and its `Parent` refs rewired.
+- `save(day, title, sequence)` → `Plans/<date>-<slug>.nina.json`, beside the
+  field guide it belongs to, create-only like `fieldguide.save`.
+
+Inputs the plan must carry that it does not today: each slot's RA/Dec (already
+resolved by `planning._radec`, not yet returned), and a per-target exposure.
+The device preset holds one `default_exposure_s` and `gain`; v1 uses those for
+every target and leaves per-target exposure to a later pass. Slot `start`/`end`
+and `filter` are already there.
+
+A new on-disk directory means a `DATA_MODEL.md` entry; it needs no migration
+(created on first import) and belongs in the backup `essentials` tier.
+
+**UI.** Two controls, both preview-then-confirm:
+
+- Settings › a "N.I.N.A. templates" list with **Import…** (shows the scan
+  report, asks the recorded choices) and Remove.
+- Planning: **Save N.I.N.A. Sequence…** beside Save Field Guide, enabled only
+  when a template exists; with more than one, a picker in the save dialog.
+
+**Assistant.** `plan-a-night` gains a step: if a template exists, offer the
+sequence. The tool takes a template name and a date and calls the same engine
+path; it never accepts sequence JSON from the model. The file goes through the
+outbox as a new artifact kind unless direct save is on, the same rule as
+`save_field_guide`.
+
+**A starter template** ships for a user with no sequence of their own: the
+Seestar-S50-under-PINS skeleton from the Astronomy project's `make_nina.py`
+(connect, unpark, dew heater, filter off the closed Dark position; park at the
+end). That retires the second copy of the generator (see the
+stacker-divergence precedent) — `make_nina.py`'s extras do **not** come across
+in v1: mosaics, between-target darks, the darks-only library and flats.
+
+**Build order.**
+
+1. `scan_template` + `build_sequence` + tests on fixture sequences (one saved by
+   Touch'N'Stars, one by desktop N.I.N.A., one deliberately missing each
+   substitution point). Round-trip test: build from a template whose target is
+   already tonight's plan and diff against the original.
+2. Template import + Planning save action; harness corpus gains a template.
+3. Assistant tool + skill step.
+4. Starter template.
+
+**Acceptance:** a sequence built from an imported template loads on a real PINS
+through ninaAPI (`sequence/load`), reads back through `sequence/state` with the
+planned targets and times, and runs a night. Re-check after a PINS upgrade.
+
+**Open questions.** Whether desktop N.I.N.A. and PINS saves differ enough to
+need separate handling (only PINS 3.3.0.1069 has been inspected); whether
+N.I.N.A.'s own Templates/Targets-folder files should be importable as the
+per-target template on their own; and whether a mid-plan autofocus-on-filter-
+change is common enough to need a rule rather than relying on the template's
+triggers.
 
 **2b — Seestar-native plan hand-off** — *shelved (2026-08-25).* The use case:
 emit the night plan M110 already computes in a form the stock Seestar app can
