@@ -345,10 +345,10 @@ def test_inspector_sections_follow_mock_a_and_actions_wrap(tmp_path, monkeypatch
     d = DetailPane()
     try:
         d.show_object(slug, e, t)
-        # The hero is alone in the edge-to-edge slot, cover-fitted.
+        # The hero is alone in the edge-to-edge slot, aspect-fitted (never cropped).
         assert d._hero_slot.count() == 1
         hero = d._hero_slot.itemAt(0).widget()
-        assert isinstance(hero, ScalableImage) and hero._fit == "cover"
+        assert isinstance(hero, ScalableImage) and hero._fit == "contain"
         assert d._hero_slot.contentsMargins().left() == 0
         lay = d._lay
         kinds = []

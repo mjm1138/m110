@@ -1,7 +1,7 @@
 """Shared per-object detail pane — the inspector (used by the Catalog page; opened
 from anywhere).
 
-In the 1.0 order (mock A): the hero, full width and edge to edge on the well · the
+In the 1.0 order (mock A): the hero, whole, in a full-width slot on the well · the
 serif title and its facts · an **Integration** card (total, progress to the goal,
 status) · **Details** as an aligned key/value grid · **Processing** actions ·
 **Notes** (the object's `journal.md`, shown without its own `# title` line; Edit
@@ -410,12 +410,12 @@ class DetailPane(QScrollArea):
         from m110 import catalog
         ids = catalog.object_identifiers(slug, e)
 
-        # 1 · the hero: full width, edge to edge on the well, height capped.
+        # 1 · the hero: a full-width slot on the well, the whole image fitted in it.
         hp = objects.hero_path(slug)
         if hp:
             pm = theme.display_pixmap(QPixmap(str(hp)))
             if not pm.isNull():
-                self._hero_widget = ScalableImage(pm, max_height=460, fit="cover")
+                self._hero_widget = ScalableImage(pm, max_height=460, fit="contain")
                 self._hero_widget.setCursor(Qt.PointingHandCursor)
                 self._hero_widget.setToolTip("Double-click to open in the viewer")
                 self._hero_widget.doubleClicked.connect(self._open_hero_viewer)
