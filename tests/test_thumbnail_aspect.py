@@ -10,7 +10,7 @@ handler advertises `ScaledSize`, so Qt asks it to decode straight to the target
 size and it honours that literally, ignoring aspect ratio. PNG advertises no such
 support, so Qt loads full-size and scales with `KeepAspectRatio` — correctly. The
 same code is therefore right for one file and wrong for another, and the Seestar
-writes JPEG. `test_qicon_distorts_jpeg_but_not_png` pins that contrast down, so a
+writes JPEG (fixed in Qt 6.12.1). `test_qicon_distorts_jpeg_but_not_png` pins that contrast down, so a
 future reader doesn't "simplify" the crop away after testing with a PNG.
 
 The checks are subject-shaped rather than pixmap-shaped on purpose: asserting the
@@ -22,7 +22,7 @@ question about how a style *paints*, which offscreen cannot answer).
 """
 import pytest
 
-from PySide6.QtCore import QSize, Qt
+from PySide6.QtCore import QSize, Qt, qVersion
 from PySide6.QtGui import QIcon, QImage, QImageReader, qGray
 
 pytestmark = pytest.mark.usefixtures("qapp")
@@ -87,18 +87,33 @@ def test_square_icon_helper_preserves_the_subject_shape(tmp_path):
     assert _subject_aspect(img) == pytest.approx(1.0, abs=0.1)
 
 
+# Qt 6.12.1 (PySide6 6.12.1) made the JPEG `ScaledSize` path keep its aspect
+# ratio. pyproject still admits older PySide6, so the no-`QIcon(path)` rule stays.
+QT_JPEG_SCALE_FIXED = (6, 12, 1)
+
+
+def _qt_version():
+    return tuple(int(p) for p in qVersion().split(".")[:3])
+
+
 def test_qicon_distorts_jpeg_but_not_png(tmp_path):
     """Documents the trap, and the format-dependence that hid it.
 
-    If a future Qt makes the JPEG path aspect-preserving this test fails, which is
-    the signal we want: the hazard is gone and the reasoning above can be revisited.
+    Before Qt 6.12.1 the JPEG path filled the square (a wide oval) while PNG
+    fitted it. From 6.12.1 both fit. The test follows the running Qt, so a
+    regression on either side of that line fails it. The rule against building a
+    fixed-size icon from a path stays while pyproject allows a Qt that distorts.
     """
     jpg = _portrait_with_circle(tmp_path / "moon.jpg")
     png = _portrait_with_circle(tmp_path / "moon.png")
 
     jpg_pm = QIcon(str(jpg)).pixmap(QSize(TILE, TILE))
-    assert jpg_pm.size() == QSize(TILE, TILE)              # filled the square
-    assert _subject_aspect(jpg_pm.toImage()) > 1.5         # …into a wide oval
+    if _qt_version() < QT_JPEG_SCALE_FIXED:
+        assert jpg_pm.size() == QSize(TILE, TILE)          # filled the square
+        assert _subject_aspect(jpg_pm.toImage()) > 1.5     # …into a wide oval
+    else:
+        assert jpg_pm.size() != QSize(TILE, TILE)          # fitted, like PNG
+        assert _subject_aspect(jpg_pm.toImage()) == pytest.approx(1.0, abs=0.1)
 
     png_pm = QIcon(str(png)).pixmap(QSize(TILE, TILE))
     assert png_pm.size() != QSize(TILE, TILE)              # fitted, not filled
