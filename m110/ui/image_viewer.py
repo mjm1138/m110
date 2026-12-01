@@ -2,8 +2,8 @@
 and a gallery image viewer.
 
 `ScalableImage` holds a source pixmap and rescales it to the widget's width on
-every resize (aspect-preserved, never upscaled past native), used for the detail
-hero. `ZoomableImage` is the viewer's display widget — fit-to-window or an
+every resize, aspect preserved — the detail hero (aspect-fit on the well) and the
+media preview. `ZoomableImage` is the viewer's display widget — fit-to-window or an
 explicit zoom level, with click-drag panning once the content exceeds the
 viewport. `ImageViewer` is a full-frame viewer with prev/next navigation over a
 list of images (the detail gallery or the Media page), zoom controls, an
@@ -38,11 +38,14 @@ class ScalableImage(QLabel):
     `fit="both"` (the viewer): scales into the available box in *both* dimensions
     and claims no minimum size — so the window can be resized smaller in either
     direction (and never forces the dialog larger than the screen).
-    `fit="cover"` (the inspector hero, UI 1.0): fills the full width, edge to edge
-    on the well, and crops the height to `aspect` × width (at most `max_height`),
-    centred — the picture leads the pane instead of sitting between wide gutters.
-    The whole image is a double-click away in the viewer. Drawn at the screen's
-    pixel density, so it stays sharp on Retina.
+    `fit="contain"` (the inspector hero): a slot the full width of the pane, edge
+    to edge on the well, with the **whole** image aspect-fitted and centred in it —
+    never cropped. The slot is the image's own height at that width, capped at
+    `aspect` × width (square by default) and at `max_height`: a wide image gets a
+    slot exactly its height (no empty band), a tall one is pillarboxed and can't
+    take over the pane. The letterbox is the label's own `well` background, so it
+    follows the theme. Drawn at the screen's pixel density, so it stays sharp on
+    Retina.
 
     Emits `doubleClicked` so a host can treat the image as openable. The signal
     only reports the gesture — **connect it through `widgets.defer`**, because it
@@ -52,7 +55,7 @@ class ScalableImage(QLabel):
     doubleClicked = Signal()
 
     def __init__(self, pixmap: QPixmap, max_height: int | None = None,
-                 fit: str = "width", parent=None, aspect: float = 0.75):
+                 fit: str = "width", parent=None, aspect: float = 1.0):
         super().__init__(parent)
         self.setProperty("well", True)           # images sit on the dark well
         self._src = pixmap
@@ -83,9 +86,9 @@ class ScalableImage(QLabel):
                                       Qt.SmoothTransformation)
             self.setPixmap(scaled)
             return
-        if self._fit == "cover":
-            self.setPixmap(self.cover_pixmap(self.width()))
-            self.setMinimumHeight(self.cover_height(self.width()))
+        if self._fit == "contain":
+            self.setPixmap(self.contain_pixmap(self.width()))
+            self.setFixedHeight(self.slot_height(self.width()))
             return
         w = min(max(1, self.width()), self._src.width())
         scaled = self._src.scaledToWidth(w, Qt.SmoothTransformation)
@@ -95,9 +98,9 @@ class ScalableImage(QLabel):
         self.setPixmap(scaled)
         self.setMinimumHeight(scaled.height())
 
-    def cover_height(self, width: int) -> int:
-        """The cover hero's height at `width`: the image's own height at that
-        width, cropped to `aspect` × width and to `max_height`."""
+    def slot_height(self, width: int) -> int:
+        """The contain hero's slot height at `width`: the image's own height at
+        that width, capped at `aspect` × width and at `max_height`."""
         width = max(1, int(width))
         sw, sh = max(1, self._src.width()), max(1, self._src.height())
         natural = round(width * sh / sw)
@@ -106,13 +109,14 @@ class ScalableImage(QLabel):
             cap = min(cap, self._max_h)
         return max(1, min(natural, cap))
 
-    def cover_pixmap(self, width: int) -> QPixmap:
+    def contain_pixmap(self, width: int) -> QPixmap:
+        """The whole source, scaled to fit `width` × `slot_height(width)` at the
+        screen's pixel density; the label centres it on the well."""
         width = max(1, int(width))
-        h = self.cover_height(width)
+        h = self.slot_height(width)
         dpr = max(1.0, self.devicePixelRatioF())
-        pw, ph = round(width * dpr), round(h * dpr)
-        scaled = self._src.scaledToWidth(pw, Qt.SmoothTransformation)
-        out = scaled.copy(0, max(0, (scaled.height() - ph) // 2), pw, min(ph, scaled.height()))
+        out = self._src.scaled(round(width * dpr), round(h * dpr),
+                               Qt.KeepAspectRatio, Qt.SmoothTransformation)
         out.setDevicePixelRatio(dpr)
         return out
 

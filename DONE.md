@@ -1135,8 +1135,16 @@ Second of six Phase 8 PRs (critique §2.4).
 - **Inspector (`detail.py`).**
   - `_content` holds two layouts: `_hero_slot` with no margins, then `_lay`, the
     padded body. Tests that walk `_lay` still work, and the hero runs edge to edge.
-  - `ScalableImage(fit="cover")` scales to the full width at device pixel ratio and
-    center-crops to `min(0.75 × width, max_height)`.
+  - `ScalableImage(fit="contain")` (was `"cover"`, a center-crop to
+    `min(0.75 × width, max_height)`, which cut the top and bottom off every
+    portrait Seestar stack): the slot is the full width and
+    `slot_height = min(natural, aspect × width, max_height)` with `aspect` 1.0 — a
+    wide image gets exactly its own height, a tall one at most a square. The whole
+    image is scaled into it at device pixel ratio (`contain_pixmap`) and centred;
+    the letterbox is the label's own `[well="true"]` QSS background, so it follows
+    the theme with no hardcoded colour. `setFixedHeight` on each resize. The stored
+    hero (`build_images._render_hero`) was never cropped — a 1200 px aspect-kept
+    `thumbnail` — so the fix is UI-only. Grid tiles (`image_grid`) keep cropping.
   - `facts_line`, `fmt_duration` and `details_rows` are module-level, so they can be
     tested. `details_rows` folds the old `_add_metadata_section` paragraph in
     after the capture facts.

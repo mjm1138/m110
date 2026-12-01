@@ -341,7 +341,7 @@ can't validate macOS painting and renders differently per machine).
   `image_grid.JustifiedGridView` fits `width // (target + gap)` columns and widens the
   cells to fill the row, against Qt's own wrap bounds (viewport − reserved scrollbar);
   thumbnails decode at the tile's device-pixel size. **Inspector** in mock A's order:
-  hero `fit="cover"` edge to edge · serif title + facts · Integration card (total,
+  hero `fit="cover"` edge to edge (since `fit="contain"`: the whole image, never cropped) · serif title + facts · Integration card (total,
   status-hued bar, "Deep · goal 4 h on S50") · DETAILS key/value grid (capture facts,
   then the old "Object details") · PROCESSING (Process in Siril = accent) · Notes
   without the leading H1 (`objects.strip_title_heading`; also the Journal feed) ·

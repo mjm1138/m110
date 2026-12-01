@@ -46,6 +46,16 @@ def test_generator_builds_and_verifies_a_corpus(tmp_path, capsys):
     # `verify` asserts its own invariants and raises on any mismatch.
     gen.verify(out)
 
+    # The inspector hero is aspect-fitted (TESTING.md §2.3): a tester needs a tall
+    # hero — the Seestar preview is 9:16, as on the device — beside square ones.
+    from PIL import Image
+    from m110 import config
+    shapes = set()
+    for hero in config.HERO_DIR.glob("*.jpg"):
+        with Image.open(hero) as im:
+            shapes.add("tall" if im.height > im.width else "other")
+    assert shapes == {"tall", "other"}, shapes
+
     # #174: M101's shipped preset is the pre-#174 kind, so the next prep reports it
     # (that is the dialog a tester sees on importing the mount's new M101 subs).
     from m110 import siril

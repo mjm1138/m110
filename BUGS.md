@@ -1710,6 +1710,14 @@ is a release blocker for 0.3.0-beta.1 except F8, which is one line.
 
 ## UI niceties (backlog)
 
+- [x] **The inspector hero cropped the picture** *(done — `feature/hero-aspect-fit`)*.
+  The 1.0 inspector's hero filled the pane's width and center-cropped the height to
+  ¾ of it (at most 460 px), so a portrait Seestar stack lost most of its top and
+  bottom and looked wrong. The hero is now aspect-fitted (`ScalableImage(fit=
+  "contain")`) in a full-width slot at most square and 460 px, pillarboxed on the
+  image well; grid tiles still crop. `tests/test_ui_grid_inspector.py` renders it
+  and checks the image's top and bottom rows and the well-coloured pillarbox.
+
 - [ ] **Media lists a stacked result twice when it is saved as `.jpg` and `.fit`.**
   E.g. `Video_Stacked_Lunar_*` — both files are real, so this is correct but noisy;
   collapse a same-stem image/FITS pair into one entry (FITS as the detail, JPEG as the

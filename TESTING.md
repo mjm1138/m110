@@ -374,7 +374,7 @@ On **cocoa**, against the test corpus (§0.3).
       `~/.m110`) or another dialog opens → the Overview behind it shows the new
       content only, never the old tables painted through.
 
-#### 1.0 pages — grid tiles + inspector (UI Phase 8b)  ⚙ *(justify maths, wrap-vs-columns, tile paint, caption priority, cover hero, card, details order, H1 strip — `test_ui_grid_inspector.py`, `test_ui_detail.py`, `test_objects.py`)*
+#### 1.0 pages — grid tiles + inspector (UI Phase 8b)  ⚙ *(justify maths, wrap-vs-columns, tile paint, caption priority, aspect-fit hero, card, details order, H1 strip — `test_ui_grid_inspector.py`, `test_ui_detail.py`, `test_objects.py`)*
 On **cocoa**, against the test corpus (§0.3), in light and dark.
 - [ ] **Deep Sky › Grid:** each tile is the picture, rounded, with the designation
       bottom-left in the serif and a coloured dot + "Deep"/"n%"/"Initial"
@@ -389,8 +389,12 @@ On **cocoa**, against the test corpus (§0.3), in light and dark.
       extension ("2026-08-1…r-RAW.avi"); videos show ▶ top-left.
 - [ ] **Object pane** (open M81): at the top, the serif name with an ✕ at the
       pane's top right that closes it, and "Galaxy · mag 6.9 · …" under it
-      *(⚙ `test_ui_inspector_header.py`)*. Below that, the hero fills the pane's
-      width, with no gutters; double-click → the viewer shows the whole image. Then
+      *(⚙ `test_ui_inspector_header.py`)*. Below that, the hero sits in a slot the
+      pane's full width, with no gutters, and shows the **whole** image, never
+      cropped: a wide image fills the width at its own height (no empty band), a
+      tall one (M81's 9:16 Seestar preview; M42's is square) is at most square and
+      centred with the image well either side. Grid tiles still crop to fill.
+      Double-click → the viewer. Then
       the **Integration** card (total, a bar in the status colour, "Initial · goal 4 h on
       ZWO Seestar S50") · **Details** as two aligned columns, capture facts first ·
       **Processing** with *Process in Siril* filled in the accent · **Notes**.
@@ -792,7 +796,8 @@ On **cocoa**, against the test corpus.
       whose only images are `.fit` Seestar stacks. *(Bug #3 regression.)*
 - [ ] Uncaptured object shows "not captured", no broken images.
 - [ ] **Hero scales to the pane** and rescales when you resize the window / drag
-      the splitter (doesn't overflow on a tall image).
+      the splitter, always showing the whole image (no crop: check a tall
+      portrait stack keeps its top and bottom), never taller than square or 460 px.
 - [ ] **Season column** sorts Jan→Dec by first month, **Year-round last**.
 - [ ] **Gallery** shows full thumbnails (not clipped to one strip);
       **double-click** a thumbnail → image viewer opens; **←/→** (and Prev/Next)

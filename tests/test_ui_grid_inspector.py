@@ -4,7 +4,7 @@
 * `TileDelegate`: paints on a real pixmap (offscreen can't catch a delegate that
   raises inside `paint` from model-state tests alone), drops the status label
   before eliding the title, outlines the selection in the accent.
-* The inspector: hero `fit="cover"`, the Integration card, the DETAILS rows, notes
+* The inspector: hero `fit="contain"` (aspect-fit on the well), the Integration card, the DETAILS rows, notes
   without the journal's own `# title`.
 """
 import pytest
@@ -189,18 +189,83 @@ def test_media_grid_cuts_long_filenames_in_the_middle(tmp_path, monkeypatch, qap
 
 
 # ── the inspector ───────────────────────────────────────────────────────────
-def test_cover_hero_fills_the_width_and_caps_the_height(qapp):
+def test_contain_hero_shows_the_whole_image_and_caps_the_slot(qapp):
+    """The inspector hero is aspect-fitted, never cropped: a tall image gets a
+    slot at most square (and at most `max_height`) and is pillarboxed inside it;
+    a wide one gets a slot exactly its own height, so no empty band."""
     from m110.ui.image_viewer import ScalableImage
     tall = QPixmap(400, 800)
     tall.fill(QColor("#123456"))
-    h = ScalableImage(tall, max_height=460, fit="cover")
-    assert h.cover_height(400) == 300                # 0.75 × width, cropped
-    assert h.cover_height(1000) == 460               # and never past max_height
-    wide = ScalableImage(QPixmap(800, 200), max_height=460, fit="cover")
-    assert wide.cover_height(400) == 100             # shorter than the cap: natural
-    pm = h.cover_pixmap(400)
-    assert pm.width() == round(400 * pm.devicePixelRatio())
-    assert pm.height() == round(300 * pm.devicePixelRatio())
+    h = ScalableImage(tall, max_height=460, fit="contain")
+    assert h.slot_height(400) == 400                 # square cap for a tall image
+    assert h.slot_height(1000) == 460                # and never past max_height
+    wide = ScalableImage(QPixmap(800, 200), max_height=460, fit="contain")
+    assert wide.slot_height(400) == 100              # shorter than the cap: natural
+    four_three = ScalableImage(QPixmap(800, 600), max_height=460, fit="contain")
+    assert four_three.slot_height(400) == 300
+    pm = h.contain_pixmap(400)                       # whole image: 1:2 kept
+    dpr = pm.devicePixelRatio()
+    assert pm.height() == round(400 * dpr)
+    assert pm.width() == round(200 * dpr)
+    pm = wide.contain_pixmap(400)
+    assert (pm.width(), pm.height()) == (round(400 * dpr), round(100 * dpr))
+
+
+def _render_hero(qapp, src, width):
+    from PySide6.QtWidgets import QVBoxLayout, QWidget
+    from m110.ui.image_viewer import ScalableImage
+    win = QWidget()
+    win.setStyleSheet(theme.build_qss(theme.DARK))
+    lay = QVBoxLayout(win)
+    lay.setContentsMargins(0, 0, 0, 0)
+    h = ScalableImage(src, max_height=460, fit="contain")
+    lay.addWidget(h)
+    lay.addStretch(1)
+    win.resize(width, 700)
+    win.show()
+    qapp.processEvents()
+    return win, h
+
+
+def test_contain_hero_paints_the_whole_image_on_the_well(qapp):
+    """Rendered for real: a tall image's top and bottom rows are image (nothing
+    cropped), and the pillarbox either side is the theme's well colour."""
+    src = QPixmap(400, 800)
+    src.fill(QColor("#c03020"))
+    win, h = _render_hero(qapp, src, 400)
+    try:
+        assert h.height() == 400
+        img = h.grab().toImage()
+        sx = img.width() / h.width()
+        sy = img.height() / h.height()
+        well = QColor(theme.DARK.well)
+        red = QColor("#c03020")
+        for x, y in ((200, 2), (200, 200), (200, 397)):     # top/mid/bottom: image
+            c = img.pixelColor(int(x * sx), int(y * sy))
+            assert abs(c.red() - red.red()) < 8 and c.green() < 60, (x, y, c.name())
+        for x in (5, 395):                                  # the pillarbox: the well
+            c = img.pixelColor(int(x * sx), int(200 * sy))
+            assert c.name() == well.name(), (x, c.name())
+    finally:
+        win.deleteLater()
+        qapp.processEvents()
+
+
+def test_contain_hero_rescales_with_its_width(qapp):
+    """Resize / splitter moves: the slot and the picture follow the width."""
+    src = QPixmap(800, 600)
+    src.fill(QColor("#336699"))
+    win, h = _render_hero(qapp, src, 400)
+    try:
+        assert h.height() == 300
+        win.resize(240, 700)
+        qapp.processEvents()
+        assert h.width() == 240 and h.height() == 180
+        dpr = h.pixmap().devicePixelRatio()
+        assert round(h.pixmap().width() / dpr) == 240
+    finally:
+        win.deleteLater()
+        qapp.processEvents()
 
 
 def test_fmt_duration_and_facts_line():

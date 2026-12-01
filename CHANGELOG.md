@@ -21,6 +21,11 @@ changes a **user** would notice, per release.
   secret key in your system keychain (never in settings), and the page now says so.
 
 ### Fixed
+- **The object pane shows the whole picture.** The large image at the top of an
+  object's pane was cropped to fill the width, so a tall (portrait) image lost much
+  of its top and bottom. It now shows the entire image, scaled to fit: a wide image
+  spans the pane, and a tall one is centred with a dark band either side. Thumbnails
+  in the Deep Sky grid still fill their tiles as before.
 - **A backup history could lose files when one backup's index couldn't be read.**
   With the pooled (deduplicated) backup format, the weekly cleanup of unused data
   decides what to keep by reading every backup's index. If one index couldn't be

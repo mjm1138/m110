@@ -158,10 +158,14 @@ def _fits_unclassifiable(path: Path, seed: int, obj: str | None = None):
     hdu.writeto(path, overwrite=True)
 
 
-def _png(path: Path, seed: int = 0):
+def _png(path: Path, seed: int = 0, portrait: bool = False):
+    """A 240 px square render; `portrait` crops it to 9:16 (135×240), the shape
+    of a Seestar's own preview, so the inspector shows a tall hero whole."""
     path.parent.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(seed)
     arr = _blob(size=240, seed=seed)
+    if portrait:
+        arr = arr[:, 52:187]
     arr = (255 * (arr - arr.min()) / (np.ptp(arr) or 1)).astype("uint8")
     rgb = np.dstack([arr, (arr * 0.8).astype("uint8"), (arr * 1.0).astype("uint8")])
     Image.fromarray(rgb, "RGB").save(path)
@@ -190,7 +194,7 @@ def _seestar_stack(folder: str, obj: str, ra: float, dec: float, n: int,
     d = config.device_stacks_dir(folder)
     base = f"Stacked_{n}_{obj}_{exp}s_{filt}_{when.strftime('%Y%m%d-%H%M%S')}"
     _fits(d / f"{base}.fit", obj, ra, dec, exp, filt, when, seed)
-    _png(d / f"{base}.jpg", seed)   # the device preview render
+    _png(d / f"{base}.jpg", seed, portrait=True)   # the device preview render (9:16)
 
 
 # ── DwarfLab Dwarf 3 helpers (.fits subs + in-app stacked-16 stack) ───────────
