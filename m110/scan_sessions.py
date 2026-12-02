@@ -26,6 +26,7 @@ specific to *this* store's Seestar switchover and would mislabel anyone else.
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 from collections import defaultdict
@@ -49,33 +50,53 @@ PAT = re.compile(
 )
 
 
-def _session_key(path: Path) -> tuple[str, float, str] | None:
+def _session_key(path: Path,
+                 cache: "_HeaderCache | None" = None) -> tuple[str, float, str] | None:
     """(iso_date, exposure_s, filter) for one light sub — the fields a session
     row buckets on. Fast path: the Seestar/mosaic filename convention (no header
     read). Fallback: read the FITS header (``DATE-OBS``/``EXPTIME``/``FILTER``) so
     device layouts with other filename conventions (Dwarf 3, …) still produce
-    sessions. Returns None if neither yields a usable date+exposure."""
+    sessions. Returns None if neither yields a usable date+exposure.
+    With `cache`, the header fallback is read once per file, not once per sync —
+    a N.I.N.A. sub has no filename fast path, so without it every such sub's
+    header was read on every sync."""
     m = PAT.search(path.name)
     if m:
         d = m.group(4)                          # YYYYMMDD
         iso = f"{d[:4]}-{d[4:6]}-{d[6:]}"
         return iso, float(m.group(2)), m.group(3).upper()
+    if cache is not None:
+        return _key_from(cache.observed(path))
     try:
         from astropy.io import fits
-        hdr = fits.getheader(str(path))
-        # The site's LOCAL date when the header has it (N.I.N.A. writes DATE-LOC),
-        # the same convention as the Seestar filename clock above; else DATE-OBS
-        # (UTC), which labels a western-hemisphere evening with tomorrow's date.
-        obs = str(hdr.get("DATE-LOC") or hdr.get("DATE-OBS") or "").strip()
-        iso = obs.split("T", 1)[0]              # 'YYYY-MM-DD' from ISO datetime
-        exp = float(hdr.get("EXPTIME"))
-        if len(iso) != 10 or exp <= 0:
-            return None
-        from . import capture_profiles      # renames (N.I.N.A.'s Seestar IR → IRCUT)
-        filt = (capture_profiles.filter_name(hdr) or "").upper()
-        return iso, exp, filt
+        return _key_from(_key_fields(fits.getheader(str(path))))
     except Exception:
         return None
+
+
+def _key_fields(hdr) -> dict:
+    """The header half of `_session_key`: the date (the site's LOCAL date when the
+    header has it — N.I.N.A. writes DATE-LOC — the same convention as the Seestar
+    filename clock; else DATE-OBS, UTC, which labels a western-hemisphere evening
+    with tomorrow's date), EXPTIME and the profile-renamed filter (N.I.N.A.'s
+    Seestar IR → IRCUT)."""
+    from . import capture_profiles
+    try:
+        exp = float(hdr.get("EXPTIME"))
+    except (TypeError, ValueError):
+        exp = None
+    return {"date_local": str(hdr.get("DATE-LOC") or hdr.get("DATE-OBS") or "").strip()
+            or None,
+            "exptime": exp,
+            "filter": (capture_profiles.filter_name(hdr) or "").upper()}
+
+
+def _key_from(fields: dict) -> tuple[str, float, str] | None:
+    iso = (fields.get("date_local") or "").split("T", 1)[0]   # 'YYYY-MM-DD'
+    exp = fields.get("exptime")
+    if len(iso) != 10 or exp is None or not exp > 0:
+        return None
+    return iso, exp, fields.get("filter") or ""
 
 
 def _read_date_obs(path: Path) -> str | None:
@@ -94,7 +115,8 @@ def _read_date_obs(path: Path) -> str | None:
     return obs or None
 
 
-def _session_bounds(files: list[Path]) -> tuple[str | None, str | None]:
+def _session_bounds(files: list[Path],
+                    cache: "_HeaderCache | None" = None) -> tuple[str | None, str | None]:
     """(first_obs, last_obs) for one session-segment, as UTC ISO strings.
 
     Reads **two** headers, not one per frame: subs within a segment are exposed
@@ -103,14 +125,16 @@ def _session_bounds(files: list[Path]) -> tuple[str | None, str | None]:
     what a filename is trustworthy for — while both timestamps still come from
     the headers. Falls back to scanning every header only if an end file has no
     readable ``DATE-OBS``, so an odd file can't silently truncate the window.
+    With `cache`, each ``DATE-OBS`` is read once per file, not once per sync.
     """
     if not files:
         return None, None
+    read = (lambda f: cache.observed(f)["date_obs"]) if cache is not None else _read_date_obs
     ordered = sorted(files, key=lambda p: p.name)
-    first, last = _read_date_obs(ordered[0]), _read_date_obs(ordered[-1])
+    first, last = read(ordered[0]), read(ordered[-1])
     if first and last:
         return first, last
-    stamps = sorted(s for s in (_read_date_obs(f) for f in ordered) if s)
+    stamps = sorted(s for s in (read(f) for f in ordered) if s)
     return (stamps[0], stamps[-1]) if stamps else (None, None)
 
 
@@ -137,7 +161,13 @@ def _sample(ordered: list[Path]) -> list[Path]:
 
 class _HeaderCache:
     """{"<object_dir>/<file>": {"size", "telescop", "gain", "binning", "temp_c",
-    "device", "darks_applied", "capture"}}."""
+    "device", "darks_applied", "capture", "date_obs", "eqmode", "date_local",
+    "exptime", "filter"}}.
+
+    The last five (segment bounds, mount mode, and `_session_key` for a sub with
+    no Seestar filename) joined the entry later: an entry without them gets them
+    on first use (`observed`), one header read, instead of every sampled sub being
+    re-read after an upgrade."""
 
     def __init__(self):
         self.path = config.DERIVED_DIR / _HEADER_CACHE_NAME
@@ -165,6 +195,19 @@ class _HeaderCache:
         self.dirty = True
         return facts
 
+    def observed(self, f: Path) -> dict:
+        """`facts` with the sub's ``DATE-OBS`` (UTC, or None), ``EQMODE`` (True/False,
+        or None when absent) and the `_session_key` fields — header values, cached
+        like the rest."""
+        facts = self.facts(f)
+        if any(k not in facts for k in _OBSERVED_KEYS):
+            seen = _read_observed(f)
+            if seen is None:                 # unreadable is not absent: don't keep it
+                return {**facts, **dict.fromkeys(_OBSERVED_KEYS)}
+            facts.update(seen)
+            self.dirty = True
+        return facts
+
     def save(self):
         stale = set(self.data) - self.used
         if not (self.dirty or stale):
@@ -178,6 +221,24 @@ class _HeaderCache:
             pass                                 # a cache; the scan result stands
 
 
+_OBSERVED_KEYS = ("date_obs", "eqmode", "date_local", "exptime", "filter")
+
+
+def _observed_fields(h) -> dict:
+    obs = str(h.get("DATE-OBS") or "").strip()
+    return {"date_obs": obs or None, "eqmode": _eqmode_value(h.get("EQMODE")),
+            **_key_fields(h)}
+
+
+def _read_observed(path: Path) -> dict | None:
+    """``date_obs`` / ``eqmode`` from the header, or None when it can't be read."""
+    try:
+        from astropy.io import fits
+        return _observed_fields(fits.getheader(str(path)))
+    except Exception:
+        return None
+
+
 def _read_capture_facts(path: Path) -> dict:
     from . import capture_profiles
     out = {"telescop": None, "gain": None, "binning": None, "temp_c": None,
@@ -186,8 +247,9 @@ def _read_capture_facts(path: Path) -> dict:
         from astropy.io import fits
         h = fits.getheader(str(path))
     except Exception:
-        return out
+        return out                    # no date_obs/eqmode: `observed` asks again
     out.update(capture_profiles.facts(h))
+    out.update(_observed_fields(h))
     tel = h.get("TELESCOP")
     temp = h.get("CCD-TEMP") if h.get("CCD-TEMP") is not None else h.get("DET-TEMP")
     for key, val, cast in (("gain", h.get("GAIN"), int), ("binning", h.get("XBINNING"), int),
@@ -277,6 +339,11 @@ def _read_eqmode(path: Path) -> bool | None:
         val = fits.getheader(str(path)).get("EQMODE")
     except Exception:
         return None
+    return _eqmode_value(val)
+
+
+def _eqmode_value(val) -> bool | None:
+    """An ``EQMODE`` card's value as True/False, or None when absent or unparseable."""
     if isinstance(val, bool):
         return val
     if isinstance(val, (int, float)):
@@ -290,13 +357,15 @@ def _read_eqmode(path: Path) -> bool | None:
     return None
 
 
-def _mount_mode(rep_path: Path | None, session_date: date) -> str:
+def _mount_mode(rep_path: Path | None, session_date: date,
+                cache: "_HeaderCache | None" = None) -> str:
     """Mount mode for a session — the reported ``EQMODE`` header card if present
     (authoritative, device-agnostic), else the legacy date heuristic. The date rule
     (:data:`EQ_FROM`) is specific to this store's Seestar switchover: a fine last-resort
     guess for pre-``EQMODE`` data, wrong for anyone else — so header truth always wins."""
     if rep_path is not None:
-        eq = _read_eqmode(rep_path)
+        eq = (cache.observed(rep_path)["eqmode"] if cache is not None
+              else _read_eqmode(rep_path))
         if eq is not None:
             return "EQ" if eq else "Alt-Az"
     return "EQ" if session_date >= EQ_FROM else "Alt-Az"
@@ -474,11 +543,12 @@ def scan(checkpoint=None) -> list[dict]:
         bucket: dict[tuple, int] = defaultdict(int)
         rep: dict[tuple, Path] = {}                      # one sub per bucket → EQMODE read
         members: dict[tuple, list[Path]] = defaultdict(list)
-        subs = sorted(f for f in lights.iterdir()
-                      if f.is_file() and config.is_fits_file(f.name))
+        with os.scandir(lights) as it:       # the entry's type: no stat per sub
+            subs = sorted(Path(e.path) for e in it
+                          if config.is_fits_file(e.name) and e.is_file())
         device_of = _device_of(subs, cache)
         for f in subs:
-            key = _session_key(f)
+            key = _session_key(f, cache)
             if key is None:
                 continue
             key = (*key, *device_of(f))
@@ -491,9 +561,10 @@ def scan(checkpoint=None) -> list[dict]:
             if checkpoint:
                 checkpoint()
             session_date = datetime.strptime(iso, "%Y-%m-%d").date()
-            # One header read per session-segment (mount mode is constant within a
-            # capture run) — negligible next to the filename fast-path for the subs.
-            mount_mode = _mount_mode(rep.get((iso, exp, filt, device, capture)), session_date)
+            # One header per session-segment (mount mode is constant within a
+            # capture run), read once and then kept in the header cache.
+            mount_mode = _mount_mode(rep.get((iso, exp, filt, device, capture)), session_date,
+                                     cache)
             # The segment's real UTC window. `date` is each sub's *local*
             # calendar date (the filename clock or DATE-LOC; UTC on the DATE-OBS
             # fallback), not a UTC day and not an observing-night label: an
@@ -501,7 +572,8 @@ def scan(checkpoint=None) -> list[dict]:
             # run crossing local midnight splits into two rows. Anything
             # comparing a session to a timestamped event (a stack's FITS `DATE`)
             # has to use these.
-            first_obs, last_obs = _session_bounds(members[(iso, exp, filt, device, capture)])
+            first_obs, last_obs = _session_bounds(members[(iso, exp, filt, device, capture)],
+                                                  cache)
             row = {
                 "date": iso,
                 "object_dir": obj_dir.name,

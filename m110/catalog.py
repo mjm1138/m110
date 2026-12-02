@@ -11,7 +11,9 @@ data.
 """
 from __future__ import annotations
 
+import copy
 import logging
+import os
 import re
 import tomllib
 import warnings
@@ -47,6 +49,23 @@ class LibraryParseError(Exception):
     that would risk losing their corpus)."""
 
 
+def _file_identity(path) -> tuple | None:
+    """(path, size, mtime_ns, ctime_ns, inode), or None when it can't be stat'ed.
+    Only ever says "this is not the file we parsed" — the parse is the truth."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return (str(path), st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_ino)
+
+
+# (identity, parsed) of the last good parse of library.toml. A page rebuild asked
+# for it once per object card and a sync once per rendered object — dozens of
+# parses of an unchanged file. Any write (append, `write_store`'s replace, a hand
+# edit) changes the identity; a failed parse is never kept.
+_LIBRARY_MEMO: tuple | None = None
+
+
 def load_library() -> dict[str, dict]:
     """Return the user's Library as {slug: entry} (from `library.toml`).
 
@@ -54,10 +73,20 @@ def load_library() -> dict[str, dict]:
     append) by keeping the first block per slug and rewriting the file — so a
     duplicate can never brick the app. Other malformed TOML raises
     `LibraryParseError` (with the file + line), since `library.toml` is
-    user-editable and the most common mistake is a `True` instead of `true`."""
+    user-editable and the most common mistake is a `True` instead of `true`.
+
+    Each call gets its own copy; an unchanged file is not parsed again."""
+    global _LIBRARY_MEMO
+    ident = _file_identity(config.LIBRARY_TOML)
+    memo = _LIBRARY_MEMO
+    if ident is not None and memo is not None and memo[0] == ident:
+        return copy.deepcopy(memo[1])
     try:
         with open(config.LIBRARY_TOML, "rb") as f:
-            return tomllib.load(f).get("catalog", {})   # {} for an empty Library
+            data = tomllib.load(f).get("catalog", {})   # {} for an empty Library
+        if ident is not None and ident == _file_identity(config.LIBRARY_TOML):
+            _LIBRARY_MEMO = (ident, copy.deepcopy(data))
+        return data
     except UnicodeDecodeError as e:
         bad = e.object[e.start] if e.start < len(e.object) else 0
         raise LibraryParseError(
@@ -120,24 +149,40 @@ def object_count() -> int:
     return len(load_library())
 
 
+# {path: (identity, parsed)} for the bundled seed files. They ship with the app and
+# never change under it, but the Overview's identifier column asked for every
+# catalog once per object row — thousands of parses per page rebuild.
+_SEED_MEMO: dict[str, tuple] = {}
+
+
+def _load_seed_toml(path) -> dict | None:
+    """The parsed seed file (shared — callers copy before handing it out), or None
+    if absent."""
+    ident = _file_identity(path)
+    if ident is None:
+        return None
+    hit = _SEED_MEMO.get(str(path))
+    if hit is not None and hit[0] == ident:
+        return hit[1]
+    with open(path, "rb") as f:
+        data = tomllib.load(f)
+    _SEED_MEMO[str(path)] = (ident, data)
+    return data
+
+
 def load_reference() -> dict[str, dict]:
     """Bundled object reference dataset {slug: entry} (from `seed/objects.toml`).
-    Immutable; ships with the app. `{}` if absent."""
-    path = config.SEED_DIR / "objects.toml"
-    if not path.is_file():
-        return {}
-    with path.open("rb") as f:
-        return tomllib.load(f).get("object", {})
+    Immutable; ships with the app. `{}` if absent. Each call gets its own copy."""
+    data = _load_seed_toml(config.SEED_DIR / "objects.toml")
+    return copy.deepcopy(data.get("object", {})) if data else {}
 
 
 def load_bundled_catalog(name: str) -> dict:
     """A bundled catalog membership list (`seed/catalogs/<name>.toml`):
-    `{name, description, members: {slug: designation}}`. `{}` if absent."""
-    path = config.SEED_DIR / "catalogs" / f"{name}.toml"
-    if not path.is_file():
-        return {}
-    with path.open("rb") as f:
-        return tomllib.load(f)
+    `{name, description, members: {slug: designation}}`. `{}` if absent. Each call
+    gets its own copy."""
+    data = _load_seed_toml(config.SEED_DIR / "catalogs" / f"{name}.toml")
+    return copy.deepcopy(data) if data else {}
 
 
 def list_bundled_catalogs() -> list[dict]:
@@ -157,15 +202,25 @@ def list_bundled_catalogs() -> list[dict]:
     return sorted(out, key=lambda c: c["name"].lower())
 
 
+def _memberships() -> list[tuple[str, str, dict]]:
+    """[(catalog id, name, members)] sorted like `list_bundled_catalogs`, over the
+    shared parsed seed — for the read-only per-object lookups, which run once per
+    row of a table and must not copy every catalog each time."""
+    d = config.SEED_DIR / "catalogs"
+    out = []
+    if d.is_dir():
+        for p in sorted(d.glob("*.toml")):
+            data = _load_seed_toml(p)
+            if data:
+                out.append((p.stem, data.get("name", p.stem), data.get("members", {})))
+    return sorted(out, key=lambda c: c[1].lower())
+
+
 def catalogs_for_slug(slug: str) -> list[tuple[str, str]]:
     """Which bundled catalogs an object belongs to → [(catalog name, designation)].
     Empty for a non-catalog Library addition."""
-    out = []
-    for c in list_bundled_catalogs():
-        members = c["members"]
-        if slug in members:
-            out.append((c["name"], str(members[slug])))
-    return out
+    return [(name, str(members[slug])) for _cid, name, members in _memberships()
+            if slug in members]
 
 
 def add_goal_members_to_library(goal_id: str) -> list[str]:
@@ -387,11 +442,11 @@ def object_identifiers(slug: str, entry: dict | None = None,
         return _CATALOG_PRIORITY.index(cid) if cid in _CATALOG_PRIORITY else 50
 
     tagged: list[tuple[int, str]] = []
-    for c in list_bundled_catalogs():
-        desig = c["members"].get(slug)
+    for cid, _name, members in _memberships():
+        desig = members.get(slug)
         if desig is None:
             continue
-        r = -1 if c["id"] == primary_catalog else rank(c["id"])
+        r = -1 if cid == primary_catalog else rank(cid)
         tagged.append((r, str(desig)))
     tagged.sort(key=lambda t: (t[0],))
     out, seen = [], set()

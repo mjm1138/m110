@@ -39,6 +39,12 @@ def _modal(parent):
     return dlg
 
 
+def _synced(win):
+    """The pages a sync rebuilds at once: the one on screen, plus Deep Sky and
+    Media (the sidebar counts read them). The rest wait until shown."""
+    return {win.stack.currentWidget(), win.catalog, win.media_page}
+
+
 def test_modal_loop_active_tracks_modal_dialogs(tmp_path, monkeypatch, qapp):
     seed_root(tmp_path, monkeypatch)
     assert widgets.modal_loop_active() is False
@@ -73,7 +79,7 @@ def test_refresh_does_not_rebuild_pages_under_a_modal(tmp_path, monkeypatch, qap
         dlg.close()
         qapp.processEvents()
         win._retry_pending_refresh()             # (the retry timer's slot)
-        assert len(reloads) == len(win.pages)    # applied once the modal is gone
+        assert set(reloads) == _synced(win)      # applied once the modal is gone
         assert win._pending_refresh is None
     finally:
         win.deleteLater(); qapp.processEvents()
@@ -87,7 +93,7 @@ def test_refresh_rebuilds_immediately_with_no_modal(tmp_path, monkeypatch, qapp)
         for p in win.pages:
             monkeypatch.setattr(p, "reload", lambda p=p: reloads.append(p))
         win._on_refresh_done({})
-        assert len(reloads) == len(win.pages)
+        assert set(reloads) == _synced(win)
         assert win._pending_refresh is None
     finally:
         win.deleteLater(); qapp.processEvents()
@@ -336,7 +342,7 @@ def test_sync_during_inline_edit_is_parked_not_dropped(tmp_path, monkeypatch, qa
         assert win.refresh_action.isEnabled()
         editing[0] = False
         win._retry_pending_refresh()
-        assert len(reloads) == len(win.pages)
+        assert set(reloads) == _synced(win)
         assert win._pending_refresh is None
     finally:
         win.deleteLater(); qapp.processEvents()

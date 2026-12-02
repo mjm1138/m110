@@ -39,16 +39,30 @@ def _clean(tokens) -> list[str]:
     return list(seen)
 
 
+# (settings_signature, finished, intermediate) of the last read. Every filename a
+# sync classifies asks for the hints, twice — thousands of settings.json reads per
+# sync — so the parsed set is kept until the settings file is a different file.
+_MEMO: tuple | None = None
+
+
 def get_hints() -> dict:
     """The active hint set — the saved override, else the seeded defaults.
 
     Returns ``{"finished": [...], "intermediate": [...]}``. Replace (not merge)
-    semantics once saved, so a user can *remove* a default keyword.
+    semantics once saved, so a user can *remove* a default keyword. Re-read
+    whenever `settings.json` changes on disk (`config.settings_signature`).
     """
+    global _MEMO
+    sig = config.settings_signature()
+    memo = _MEMO
+    if sig is not None and memo is not None and memo[0] == sig:
+        return {"finished": list(memo[1]), "intermediate": list(memo[2])}
     saved = config.get_setting(SETTING_KEY) or {}
     finished = _clean(saved.get("finished")) if "finished" in saved else list(DEFAULT_FINISHED)
     intermediate = (_clean(saved.get("intermediate"))
                     if "intermediate" in saved else list(DEFAULT_INTERMEDIATE))
+    if sig is not None:
+        _MEMO = (sig, tuple(finished), tuple(intermediate))
     return {"finished": finished, "intermediate": intermediate}
 
 

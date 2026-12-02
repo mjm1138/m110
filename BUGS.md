@@ -754,6 +754,25 @@ Legend: `[ ]` open · `[~]` partially done
 
 ---
 
+## Sync & refresh
+
+- [ ] **Sync's remaining per-sync reads (P2–P6)** *(found 2026-12-02; proposal in
+  [`docs-archive/sync-perf-2026-12/REPORT.md`](docs-archive/sync-perf-2026-12/REPORT.md) §3–4)*.
+  After `feature/sync-perf`, an unchanged sync still byte-compares imported
+  leftovers in `working_files/`
+  against their copies (P2, ≈ 0.9 GB per sync on the live store; slow from a NAS),
+  opens every stack header (P3), hashes every library master (P4), stats every
+  sampled sub and light (P5), and lists every target's lights to find its device
+  (P6). The recommended fix is one stat-keyed file-facts index with per-target dirty
+  tracking in `derived/`, after 1.0-rc. `tests/test_sync_perf.py`'s read budget
+  names each remaining read, so the budget has to be lowered as each one is fixed.
+- [ ] **The session header cache keeps a failed read as all-`None` facts** (P7,
+  pre-existing). `scan_sessions._HeaderCache.facts` stores the defaults when a
+  header can't be read. A sub that was unreadable during one sync (an SMB hiccup)
+  then keeps an unknown device and gain until its size changes, against "unreadable
+  ≠ absent". The fields added in `feature/sync-perf` already follow the rule: don't
+  keep the failed read.
+
 ## Import
 
 ### NINA output (found 2026-11-07; umbrella issue #203)

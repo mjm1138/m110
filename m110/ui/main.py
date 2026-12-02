@@ -210,6 +210,9 @@ class MainWindow(QMainWindow):
         self._reload_retry.setInterval(250)
         self._reload_retry.setSingleShot(True)
         self._reload_retry.timeout.connect(self._retry_pending_refresh)
+        # Pages a sync passed over: only the page on screen is rebuilt when a sync
+        # lands; the others are marked here and rebuilt when next shown.
+        self._stale_pages: set = set()
 
         if not config.data_root_ok():
             self.setCentralWidget(QLabel(
@@ -832,6 +835,9 @@ class MainWindow(QMainWindow):
             app.quit()
 
     def _on_nav_changed(self, page: int):
+        # A page a sync passed over is rebuilt before it is shown, and before its
+        # subtitle is read for the header.
+        self._reload_if_stale(self.pages[page])
         self._show_header_for(page)
         # Opening Planning kicks off the (lazy, once/day) prioritizer recompute —
         # only in a live, ready window, never during construction/tests.
@@ -1362,8 +1368,19 @@ class MainWindow(QMainWindow):
             self._reload_retry.start()
             return
         self._pending_refresh = None
+        # Rebuild only what is on screen. Every other page is marked stale and
+        # rebuilt when next shown (`_reload_if_stale`): rebuilding all eight froze
+        # the window for every sync, mostly for pages nobody was looking at.
+        # Deep Sky and Media always rebuild — they are cheap when nothing changed,
+        # and the sidebar counts and the Object menu read their state.
+        current = self.stack.currentWidget()
         for p in self.pages:
-            p.reload()
+            if p is current or p in self._always_current_pages():
+                self._stale_pages.discard(p)
+                p.reload()
+            else:
+                self._stale_pages.add(p)
+        self._update_counts()
         self._update_status(extra=recalibrated_message(summary.get("recalibrated")))
         self._refresh_assistant_banner()
         # Anything below can open a modal. Run it one event cycle later, so the
@@ -1371,6 +1388,23 @@ class MainWindow(QMainWindow):
         # than surviving under the modal's nested loop (the old Overview tables
         # once showed through a backup nudge this way).
         defer(self, lambda s=summary: self._after_refresh(s))
+
+    def _always_current_pages(self) -> tuple:
+        """Pages a sync rebuilds even when they are not on screen."""
+        return (self.catalog, self.media_page)
+
+    def _reload_if_stale(self, page) -> None:
+        """Rebuild `page` if a sync passed over it. Never under a modal or popup,
+        or while the journal editor is open — the same rule as `_apply_refresh`;
+        retried on a timer for as long as the page is still the one showing."""
+        if page not in self._stale_pages:
+            return
+        if modal_loop_active() or self.catalog.is_editing():
+            QTimer.singleShot(250, self, lambda p=page: (
+                self._reload_if_stale(p) if self.stack.currentWidget() is p else None))
+            return
+        self._stale_pages.discard(page)
+        page.reload()
 
     def _after_refresh(self, summary: dict):
         """The modal follow-ups to a rebuilt store (deferred by `_apply_refresh`)."""

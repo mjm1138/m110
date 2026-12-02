@@ -523,6 +523,11 @@ On **cocoa**, against the test corpus.
       (selected object + scroll preserved; no flicker).
 - [ ] An auto-refresh that **does** find changes preserves the selected object.
 - [ ] UI stays responsive during sync (threaded; "Syncing…" in the status bar).
+- [ ] **Pages you aren't on catch up when opened** ⚙ *(`test_ui_lazy_reload.py`)*:
+      on Overview, add a note to an object's `journal.md` in Finder, switch away and
+      back (a sync runs), then open **Journal** → the note's card is there. The
+      sidebar counts (Deep Sky, Media, Processing, Devices) are current without
+      opening those pages.
 - [ ] Manual override still works: **Library** menu → Refresh (Ctrl+R).
 
 #### Updates — banner + Settings  ⚙ *(engine automated — `test_updates.py`; banner/worker — `test_ui_update_notice.py`)*

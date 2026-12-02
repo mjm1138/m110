@@ -18,6 +18,7 @@ path was retired (PLANNING_ROADMAP Phase 1.1).
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 from collections import defaultdict
@@ -685,11 +686,15 @@ def build_processing(totals: dict, overrides: dict | None,
             continue
 
         lights = folder / "lights"
-        light_files = []
+        # (name, mtime) per sub, one stat each from the directory entry — the
+        # display date and the no-stack-DATE fallback below both read these.
+        light_files: list[tuple[str, float]] = []
         if lights.is_dir():
-            light_files = [f for f in lights.iterdir()
-                           if f.is_file() and config.is_fits_file(f.name)]
-        newest_light_mtime = (max(f.stat().st_mtime for f in light_files)
+            with os.scandir(lights) as it:
+                for e in it:
+                    if config.is_fits_file(e.name) and e.is_file():
+                        light_files.append((e.name, e.stat().st_mtime))
+        newest_light_mtime = (max(m for _n, m in light_files)
                               if light_files else 0.0)
 
         # Processed output = .fit / .tif / .tiff in the folder root OR in the
@@ -758,8 +763,7 @@ def build_processing(totals: dict, overrides: dict | None,
             new_lights = frames_after
         else:
             new_lights = (
-                sum(1 for f in light_files
-                    if f.stat().st_mtime > newest_processed_mtime)
+                sum(1 for _n, m in light_files if m > newest_processed_mtime)
                 if processed else len(light_files)
             )
 
@@ -784,6 +788,9 @@ def build_processing(totals: dict, overrides: dict | None,
                               "stack_rejection_pct": rejection_pct,
                               "frames_at_stack": denom}
 
+        # Asked once per folder: it walks each workflow's sandbox and byte-compares
+        # anything already imported, so it is the costliest read in this pass.
+        ready = processing.workflows_with_output(fname)
         out[fname] = {
             "folder": fname,
             "status": status,
@@ -805,9 +812,8 @@ def build_processing(totals: dict, overrides: dict | None,
             # `ready_for_import` stays a boolean so every existing reader keeps
             # working; `ready_workflows` is what answers "which tool?", which a
             # single flag cannot once there is more than one (ROADMAP 14b).
-            "ready_for_import": bool(processing.workflows_with_output(fname)),
-            "ready_workflows": [w.id for w in
-                                processing.workflows_with_output(fname)],
+            "ready_for_import": bool(ready),
+            "ready_workflows": [w.id for w in ready],
             "star_removal": recommend_star_removal_for_folder(
                 t.get("slugs", []), catalog or {}, ov.get("star_removal")),
             "note": ov.get("note"),
