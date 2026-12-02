@@ -46,7 +46,9 @@ import json
 import os
 import re
 import statistics
+import threading
 from collections import Counter
+from contextlib import contextmanager
 from datetime import datetime
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -191,6 +193,82 @@ def clear_caches() -> None:
     """Forget every memoized header read (tests; a data-root change)."""
     _FACTS_CACHE.clear()
     _LIBRARY_CACHE.clear()
+    _DISK.update(where=None, dirty=False)
+
+
+# ── the library's header facts, kept across launches ─────────────────────────
+# `_FACTS_CACHE` lives as long as the process, so every launch re-read the whole
+# library's headers on its first sync — 1,500 raw darks is seconds of it. The facts
+# of frames under `Calibration/` are therefore also kept in
+# `derived/calibration_headers.json`, keyed the same way (path relative to
+# `Calibration/` + size, mtime_ns, inode). Derived state: safe to delete, rebuilt by
+# reading the headers again; an entry is only ever "this is the file we read".
+
+_DISK_NAME = "calibration_headers.json"
+#: Bump when `_read_frame_facts` (or `capture_profiles.facts`) records anything new
+#: or differently. A file written by another version — or another build — is
+#: ignored whole, so a stale shape is never read back.
+FACTS_VERSION = 1
+_DISK: dict = {"where": None, "dirty": False}
+
+
+def _disk_version() -> str:
+    from . import __version__
+    return f"{__version__}/{FACTS_VERSION}"
+
+
+def _calibration_prefix() -> str:
+    return str(config.CALIBRATION_DIR) + os.sep
+
+
+def _load_disk_facts() -> None:
+    """Seed `_FACTS_CACHE` from the persisted facts, once per data root."""
+    path = config.DERIVED_DIR / _DISK_NAME
+    if _DISK["where"] == str(path):
+        return
+    _DISK.update(where=str(path), dirty=False)
+    try:
+        blob = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return                                  # a cache: read the headers instead
+    if not isinstance(blob, dict) or blob.get("version") != _disk_version():
+        return
+    root = config.CALIBRATION_DIR
+    for rel, entry in (blob.get("frames") or {}).items():
+        try:
+            key, facts = tuple(entry[0]), dict(entry[1])
+        except (TypeError, ValueError, IndexError, KeyError):
+            continue
+        _FACTS_CACHE.setdefault(str(root / rel), (key, facts))
+
+
+def save_disk_facts() -> None:
+    """Write the library frames' facts read since the last save (a no-op when
+    nothing new was read). Only frames that are still the file that was read are
+    kept, so a deleted or replaced frame drops out."""
+    if not _DISK["dirty"]:
+        return
+    prefix = _calibration_prefix()
+    frames = {}
+    for p, (key, facts) in list(_FACTS_CACHE.items()):
+        if not p.startswith(prefix):
+            continue
+        try:
+            if _stat_key(os.stat(p)) != key:
+                continue
+        except OSError:
+            continue
+        frames[p[len(prefix):]] = [list(key), facts]
+    out = config.DERIVED_DIR / _DISK_NAME
+    try:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        tmp = out.with_name(out.name + ".tmp")
+        tmp.write_text(json.dumps({"version": _disk_version(), "frames": frames},
+                                  sort_keys=True), encoding="utf-8")
+        os.replace(tmp, out)
+        _DISK["dirty"] = False
+    except OSError:
+        pass                                    # a cache; the facts in hand stand
 
 
 def _stat_key(st) -> tuple:
@@ -217,14 +295,43 @@ def _listing(d: Path) -> list:
     return sorted(out)
 
 
+_PASS = threading.local()
+
+
+@contextmanager
+def fingerprint_pass():
+    """Within the block, `library_fingerprint` lists each device's library once.
+
+    A sync's re-match asks for the same library's fingerprint once per target, and
+    each answer stats every frame in it — on a library of raw darks that is
+    targets × frames stats for one unchanged folder. Scoped to the calling thread
+    and to the block, so an import running beside the sync never reads a memo,
+    and the next sync lists the library afresh."""
+    outer = getattr(_PASS, "fps", None)
+    if outer is None:
+        _PASS.fps = {}
+    try:
+        yield
+    finally:
+        if outer is None:
+            _PASS.fps = None
+
+
 def library_fingerprint(device: str | None) -> str:
     """A digest of what is in ``Calibration/<device>/`` — it changes when a frame
-    is added, removed or replaced, and costs one directory scan per tier."""
+    is added, removed or replaced, and costs one directory scan per tier (once per
+    device inside `fingerprint_pass`)."""
     if not device:
         return ""
+    memo = getattr(_PASS, "fps", None)
     seg = _safe_segment(device)
+    if memo is not None and seg in memo:
+        return memo[seg]
     blob = [(t, _listing(config.calibration_dir(seg, t))) for t in TIERS]
-    return hashlib.sha256(json.dumps(blob).encode()).hexdigest()
+    fp = hashlib.sha256(json.dumps(blob).encode()).hexdigest()
+    if memo is not None:
+        memo[seg] = fp
+    return fp
 
 
 def calibration_key(target: str, device: str | None) -> str:
@@ -248,6 +355,7 @@ def frame_facts(path) -> dict | None:
         key = _stat_key(os.stat(p))
     except OSError:
         return None
+    _load_disk_facts()
     hit = _FACTS_CACHE.get(p)
     if hit is not None and hit[0] == key:
         return dict(hit[1])
@@ -256,6 +364,8 @@ def frame_facts(path) -> dict | None:
         if len(_FACTS_CACHE) >= _FACTS_CACHE_MAX:
             _FACTS_CACHE.clear()
         _FACTS_CACHE[p] = (key, facts)
+        if p.startswith(_calibration_prefix()):
+            _DISK["dirty"] = True
         return dict(facts)
     return None
 
@@ -304,6 +414,7 @@ def library(device: str) -> dict[str, list[MasterInfo]]:
     if hit is None or hit[0] != fp:
         hit = (fp, _read_library(device))
         _LIBRARY_CACHE[ck] = hit
+        save_disk_facts()                  # the next launch skips these reads
     return {t: list(ms) for t, ms in hit[1].items()}
 
 
@@ -644,7 +755,10 @@ def target_facts(target: str, sample: int = 24) -> dict:
     d = config.lights_dir(target)
     if not d.is_dir():
         return facts_from_frames([])
-    subs = sorted(f for f in d.iterdir() if f.is_file() and config.is_light_frame(f.name))
+    # Names first, then the type from the directory entry: no stat per sub.
+    with os.scandir(d) as it:
+        subs = sorted(Path(e.path) for e in it
+                      if config.is_light_frame(e.name) and e.is_file())
     frames = [ff for ff in (frame_facts(p) for p in _sample(subs, sample)) if ff]
     return facts_from_frames(frames)
 
@@ -782,9 +896,13 @@ def _dark_candidates(masters: list[MasterInfo], exptime, gain, binning) -> list:
     when it was made."""
     out = []
     for m in masters:
+        # the settings first: a raw library frame never qualifies, and parsing
+        # each one's name per session was most of a sync's dark inference
+        if (m.raw or not _same(m.exptime, exptime, 0.01)
+                or m.gain != gain or m.binning != binning):
+            continue
         made = device_clock(m.path.name)
-        if (made is not None and not m.raw and _same(m.exptime, exptime, 0.01)
-                and m.gain == gain and m.binning == binning):
+        if made is not None:
             out.append((made, m))
     return out
 

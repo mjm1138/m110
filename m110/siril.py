@@ -270,6 +270,17 @@ class PrepPlan:
     calibration_key: str = ""
 
 
+def _has_lights(target: str) -> bool:
+    """Whether `_lights` would be non-empty — stops at the first genuine sub
+    instead of listing and sorting the whole capture."""
+    d = config.lights_dir(target)
+    try:
+        with os.scandir(d) as it:
+            return any(config.is_light_frame(e.name) and e.is_file() for e in it)
+    except OSError:
+        return False
+
+
 def _lights(target: str) -> list[Path]:
     """Raw subs in the target's ``lights/`` — only genuine light frames (the
     shared `config.is_light_frame`). Any stray processing by-product that
@@ -280,8 +291,9 @@ def _lights(target: str) -> list[Path]:
     d = config.lights_dir(target)
     if not d.is_dir():
         return []
-    return sorted(f for f in d.iterdir()
-                  if f.is_file() and config.is_light_frame(f.name))
+    with os.scandir(d) as it:                  # the entry's type: no stat per sub
+        return sorted(Path(e.path) for e in it
+                      if config.is_light_frame(e.name) and e.is_file())
 
 
 # The calibration tiers, in the order the Naztronomy preset toggles them, and the
@@ -1148,15 +1160,18 @@ def plan_rematch(target: str, force: bool = False, should_cancel=None) -> Rematc
     """Read-only: is the target's sandbox calibration current, and if not, what
     would re-matching change? `force` re-plans even when the stamp matches."""
     base = config.siril_dir(target)
-    if not base.is_dir() or not _lights(target):
+    if not base.is_dir() or not _has_lights(target):
         return RematchPlan(target, "none")
-    if has_unimported_output(target) or roundtrip.sandbox_busy(target, SANDBOX):
-        return RematchPlan(target, "skipped")
     old = read_manifest(base)
     device = calibration.target_facts(target, sample=3).get("device")
     key = calibration.calibration_key(target, device)
+    # A current stamp is the common case and needs nothing, so it is decided
+    # before the guards: `has_unimported_output` byte-compares every finished file
+    # still sitting beside its imported copy, on every target, on every sync.
     if not force and old and old.get("calibration_key") == key:
         return RematchPlan(target, "current", key=key)
+    if has_unimported_output(target) or roundtrip.sandbox_busy(target, SANDBOX):
+        return RematchPlan(target, "skipped")
     plan = plan_prep(target, should_cancel=should_cancel)
     if not plan.total_lights:
         return RematchPlan(target, "none")

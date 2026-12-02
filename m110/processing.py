@@ -174,6 +174,14 @@ def rematch_calibration(targets=None, force: bool = False, should_cancel=None,
         return out
     names = list(targets) if targets is not None else [
         t for t in _store_targets() if config.siril_dir(t).is_dir()]
+    # Every target's stamp names its device library: list each library once.
+    from . import calibration
+    with calibration.fingerprint_pass():
+        _rematch_each(names, out, force, should_cancel, progress)
+    return out
+
+
+def _rematch_each(names, out, force, should_cancel, progress) -> None:
     for i, t in enumerate(names, 1):
         if should_cancel and should_cancel():
             break
@@ -196,7 +204,6 @@ def rematch_calibration(targets=None, force: bool = False, should_cancel=None,
             out["changes"][t] = rp.changes
             if res.get("notes"):
                 out["notes"][t] = res["notes"]
-    return out
 
 
 def _rejected_targets() -> list[str]:

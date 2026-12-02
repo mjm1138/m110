@@ -168,6 +168,22 @@ def save_data_root(path) -> None:
     save_setting("data_root", str(Path(path).expanduser()))
 
 
+def settings_signature():
+    """Which settings file is on disk right now — its path and stat identity
+    (size, mtime_ns, ctime_ns, inode); ``(path, None)`` when absent, None when it
+    can't be stat'ed. For a memo of something *derived* from the settings, so a
+    hot loop can skip re-reading the file: `save_setting` always lands a new inode
+    (temp + `os.replace`), so any save changes it. Never a statement about the
+    contents themselves."""
+    try:
+        st = os.stat(SETTINGS_FILE)
+    except FileNotFoundError:
+        return (str(SETTINGS_FILE), None)
+    except OSError:
+        return None
+    return (str(SETTINGS_FILE), st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_ino)
+
+
 def get_setting(key: str, default=None):
     """Read a persisted app setting (``~/.m110/settings.json``)."""
     return _read_settings().get(key, default)

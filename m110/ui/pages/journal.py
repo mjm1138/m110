@@ -84,8 +84,9 @@ class JournalPage(QWidget):
         cat = catalog.library_or_empty()
 
         entries: list[tuple[float, str]] = []
+        images = derived.load_images()           # once, not once per card
         for slug in bs:
-            imgs = derived.images_for(slug)
+            imgs = images.get(slug, [])
             key = imgs[0].get("mtime", 0.0) if imgs else _date_epoch(
                 bs[slug].get("last_capture", ""))
             entries.append((key, slug))

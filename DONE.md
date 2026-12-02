@@ -2173,6 +2173,34 @@ page (minimal-chrome vision), read-only over `derived/devices.json`.
   minimum width 372 px, the five buttons on three lines at 420 and two at 640. `tests/test_ui_widgets.py` pins
   the wrap/minimum/take-back contract and `tests/test_ui_detail.py` the
   hero → notes → actions order and button set.
+- [x] **Sync slowed down again — 7–16 s per sync on a live-shaped store**
+  *(2026-12-02, `feature/sync-perf`; full write-up
+  [`docs-archive/sync-perf-2026-12/REPORT.md`](docs-archive/sync-perf-2026-12/REPORT.md))*.
+  Measured on a synthetic store of the live shape (75 targets, 57k app subs + 3.4k
+  N.I.N.A. subs, a 1,478-frame raw calibration library, imported leftovers in
+  `working_files/`). An unchanged sync read **4,697 headers**. Fixes: the N.I.N.A.
+  session key (no filename fast path → a header read per sub per sync), the segment
+  bounds and the `EQMODE` read now live in `_HeaderCache` (`observed`: a field added
+  later is filled on first use, and a failed read is never kept). The re-match lists
+  the library once per pass (`calibration.fingerprint_pass`, thread-local), checks
+  the stamp before `has_unimported_output`, and never stats every light
+  (`siril._has_lights`, `DirEntry` types). `build_processing` asks
+  `workflows_with_output` once per folder. The filename hints are memoized on
+  `config.settings_signature` (15k `settings.json` reads per sync).
+  `catalog.load_library` is memoized on stat identity (deep copies out), and the
+  seed catalogs/reference are parsed once. The Journal reads `images.json` once per
+  rebuild. The calibration facts persist as `derived/calibration_headers.json` (the
+  whole library was re-read on every launch). Dark inference checks settings before
+  parsing each master's clock. Result (cleanest run, machine under load): focus
+  7.2 → 2.2 s, launch 8.1 → 2.5 s, header reads per unchanged sync 4,697 → 0,
+  `os.stat` 346k → 51k; the UI-thread rebuild after a sync went from 3.0–3.3 s to
+  0.4–0.65 s. **Guard:** `tests/test_sync_perf.py::
+  test_an_unchanged_store_syncs_within_its_read_budget` counts the header reads,
+  stack opens, byte-compares and master hashes an unchanged sync may still make. A
+  new per-sync read fails it. Remaining costs (P1–P7) are proposed in the report:
+  rebuild only the visible page, an import ledger instead of byte-compares, one
+  stat-keyed file-facts index with per-target dirty tracking.
+
 - [x] **Sync time grew with the collection — ~25 s on a 42k-sub store**
   *(2026-09-15, `fix/refresh-sandbox-walk`)*. Profiled read-only against the
   live store: `scan_sessions.scan` 2 s (955 header reads — EQMODE plus first/last

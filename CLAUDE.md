@@ -287,6 +287,7 @@ wrong) is under the same heading in DONE.md's archived reference.
   from the filename clock (`calibration.device_clock`, the only filename-time read)
   corroborated by CCD-TEMP.
 - A walk that skips `lights/`/sandboxes must **prune at the directory** (`roundtrip._walk_files`), never `rglob` then filter — the skipped trees are the whole capture, three times over, per target per sync.
+- **An unchanged Sync reads no headers.** Anything new on the sync path reads through a cache (`_HeaderCache.observed`, `calibration.frame_facts`) and runs once per sync, not once per target. `tests/test_sync_perf.py`'s read budget fails otherwise (`docs-archive/sync-perf-2026-12/REPORT.md`).
 - Copy from the Seestar (SMB) with `shutil.copyfile` → `.part` → `os.replace`; `copy2` EPERMs.
 - Never trust mtime for provenance/freshness; use header dates (`DATE-OBS`, stack `DATE`).
 - The real Siril stack often sits in `working_files/`, not `stacks/`; readers look there.

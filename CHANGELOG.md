@@ -21,6 +21,16 @@ changes a **user** would notice, per release.
   secret key in your system keychain (never in settings), and the page now says so.
 
 ### Fixed
+- **Sync is fast again.** On a large library, every Sync had slowed back down to
+  well over 10 seconds, and the window froze for a few seconds as it finished. The
+  biggest costs were re-reading every N.I.N.A. frame on every Sync, re-reading a
+  large calibration library on every launch, and checking that library once per
+  object. On a test library the size of a real one (75 objects, about 60,000
+  frames, 1,500 calibration frames), a Sync with nothing new now takes about 2
+  seconds instead of 7 to 16, the first one after launch about 2.5 instead of 8,
+  and the freeze at the end is under a second instead of about 3. The first Sync after
+  you update is still slow, once, while M110 records what it now remembers.
+  ([report](docs-archive/sync-perf-2026-12/REPORT.md))
 - **The object pane shows the whole picture.** The large image at the top of an
   object's pane was cropped to fill the width, so a tall (portrait) image lost much
   of its top and bottom. It now shows the entire image, scaled to fit: a wide image
