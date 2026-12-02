@@ -28,8 +28,10 @@ changes a **user** would notice, per release.
   object. On a test library the size of a real one (75 objects, about 60,000
   frames, 1,500 calibration frames), a Sync with nothing new now takes about 2
   seconds instead of 7 to 16, the first one after launch about 2.5 instead of 8,
-  and the freeze at the end is under a second instead of about 3. The first Sync after
-  you update is still slow, once, while M110 records what it now remembers.
+  and the pause at the end, while the window catches up, is about a tenth of a
+  second instead of about 3. Only the page you are looking at is redrawn when a Sync
+  finishes; the others are redrawn when you open them. The first Sync after you
+  update is still slow, once, while M110 records what it now remembers.
   ([report](docs-archive/sync-perf-2026-12/REPORT.md))
 - **The object pane shows the whole picture.** The large image at the top of an
   object's pane was cropped to fill the width, so a tall (portrait) image lost much

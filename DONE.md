@@ -2197,9 +2197,18 @@ page (minimal-chrome vision), read-only over `derived/devices.json`.
   0.4–0.65 s. **Guard:** `tests/test_sync_perf.py::
   test_an_unchanged_store_syncs_within_its_read_budget` counts the header reads,
   stack opens, byte-compares and master hashes an unchanged sync may still make. A
-  new per-sync read fails it. Remaining costs (P1–P7) are proposed in the report:
-  rebuild only the visible page, an import ledger instead of byte-compares, one
-  stat-keyed file-facts index with per-target dirty tracking.
+  new per-sync read fails it. **Lazy page rebuild (F9, was P1):**
+  `MainWindow._apply_refresh` rebuilds only the page on screen plus Deep Sky and Media
+  (the sidebar counts and the Object menu read their state; both reload in ~6 ms when
+  nothing changed) and marks the rest in `_stale_pages`. `_on_nav_changed` calls
+  `_reload_if_stale` before `_show_header_for`, so the subtitle is post-sync; under a
+  modal or the inline editor it retries on a 250 ms timer while the page is still
+  showing. Other reload-everything paths (goals, pins, devices, notes) still rebuild
+  every page, which leaves a stale mark behind: one redundant rebuild on the next
+  visit, never a missed one. UI freeze 0.34–0.37 → 0.01–0.14 s by page
+  (`tests/test_ui_lazy_reload.py`). Remaining costs (P2–P7) are proposed in the
+  report: an import ledger instead of byte-compares, one stat-keyed file-facts index
+  with per-target dirty tracking.
 
 - [x] **Sync time grew with the collection — ~25 s on a 42k-sub store**
   *(2026-09-15, `fix/refresh-sandbox-walk`)*. Profiled read-only against the

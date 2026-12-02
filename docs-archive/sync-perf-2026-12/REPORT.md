@@ -68,7 +68,7 @@ and carry the argument.
 | **focus sync**, cleanest run (each version alone, min of 3) | **7.2 s** | **2.2 s** |
 | **launch sync**, same run | **8.1 s** | **2.5 s** |
 | focus sync, every run under load (min of each batch) | 6.6 – 16.3 s | 2.2 – 4.3 s |
-| UI-thread page rebuild after each sync | **3.0–3.3 s** (Overview 1.1, Journal 1.2–1.4, Import 0.3–0.4, Devices 0.3) | **0.4–0.65 s** |
+| UI-thread page rebuild after each sync | **3.0–3.3 s** (Overview 1.1, Journal 1.2–1.4, Import 0.3–0.4, Devices 0.3) | **0.01–0.14 s** (F9: the page on screen + Deep Sky + Media; was 0.34–0.65 s with every page) |
 
 The wall-clock range is wide because external load changed from batch to batch:
 identical work measured anywhere from 1× to 3×. The counts don't move. Each header
@@ -85,7 +85,7 @@ Per phase, focus sync, minimum (seconds):
 | derive | 1.6–2.8 | 0.8–1.6 | byte-compares of imported leftovers (P2), stack headers (P3), master hashes (P4) |
 | render | 0.29–0.35 | 0.10 | |
 | re-match | 2.3–4.2 | 0.6–1.2 | lists every target's lights to sample 3 subs for its device (P6) |
-| UI rebuild | 3.0–3.3 | 0.4–0.65 | every page, on the UI thread, after every sync (P1) |
+| UI rebuild | 3.0–3.3 | 0.01–0.14 | the page on screen + Deep Sky + Media (F9); a passed-over page costs its own 0.01–0.14 s once, when opened |
 
 ### 2.2 How it scales
 
@@ -145,6 +145,7 @@ Savings are for the live-shaped store, focus sync unless noted.
 | F6 | `library.toml` parsed per rendered object (85×/sync) and per Journal card; bundled catalogs ~2,000× per Overview rebuild; reference 12× per Import rebuild; `images.json` per Journal card | stat-keyed memo for `library.toml` (deep copies out; a failed parse is never kept); the immutable seed parsed once; Journal reads the manifest once | render 0.3 → 0.1 s; **UI rebuild 3.0–3.3 → 0.4–0.65 s** |
 | F7 | **every launch** re-read all 1,478 library headers (the facts cache lived in memory only) | persisted as `derived/calibration_headers.json`: frames under `Calibration/`, keyed path + size + mtime_ns + inode, version-stamped. Derived tier, safe to delete, no store-version bump | launch −1.6 to −4 s |
 | F8 | dark inference parsed every library filename's clock per session (586k parses), raw frames included | settings checked before the parse; raw frames never qualify | ~0.2–0.5 s |
+| F9 | *(was P1, approved 2026-12-02)* **every page was rebuilt on the UI thread after every sync**, visible or not | `MainWindow._apply_refresh` rebuilds the page on screen plus Deep Sky and Media (cheap when unchanged; the sidebar counts and the Object menu read them) and marks the rest `_stale_pages`; `_reload_if_stale` rebuilds one when it is next shown, before its header subtitle is read, and waits out a modal like the sync itself. Tests: `tests/test_ui_lazy_reload.py`; bench: `bench/profile_apply_refresh.py` | UI freeze 0.34–0.37 → **0.01–0.14 s** by page (Overview 0.09, Journal 0.12, Devices 0.14, Deep Sky 0.01) |
 
 **Guard:** `test_an_unchanged_store_syncs_within_its_read_budget` runs the
 GUI-equivalent sync on a fixture three times. It asserts the focus sync costs **0
@@ -159,7 +160,7 @@ Ranked by estimated live cost after this branch.
 
 | # | inefficiency | proposal | est. cost now |
 |---|---|---|---|
-| P1 | **Every page is rebuilt on the UI thread after every sync**, visible or not | rebuild only the visible page; mark the others stale and rebuild them when shown. A UI behaviour change during the freeze, so it needs your OK | 0.4–0.65 s of frozen UI, growing with pages and objects |
+| ~~P1~~ | *built as F9* | — | — |
 | P2 | `has_unimported_output` **byte-compares** every finished file still sitting beside its imported copy (live: 25 same-size pairs, ≈ 0.9 GB × 2 files, every sync) | an import ledger (what was imported, from which source identity), or a verdict cache keyed on both files' stat identity. Display path only: `scan_finished` / `apply_import` keep comparing bytes | 0.5–1 s warm; **many seconds from a cold disk or a NAS** |
 | P3 | `read_latest_stack_metadata` opens every stack header in `stacks/` + `working_files/` on every sync (~600 live) | the same stat-keyed header cache | 0.3–0.7 s |
 | P4 | `device_rollup` SHA-256s each library candidate to look up its pixel-stats cache | key the stats on stat identity; hash only on a miss | 0.1–0.3 s, grows with the library |
@@ -202,8 +203,7 @@ syncs, invisible on the developer's fixture.
    `working_files/` and the sandboxes, as (dir mtime_ns, entry count, names digest).
    `build_processing`, the re-match and `render_images` reuse last sync's row for an
    unchanged target (P2, P5, P6). The import-ledger part of P2 lands here too.
-3. **P1** (rebuild only the visible page) is independent and can go first if you
-   want the UI freeze gone sooner.
+3. ~~**P1** (rebuild only the visible page)~~ — built on this branch as F9.
 
 Switch B's backend to SQLite only if the index passes ~250k entries or needs writers
 in more than one process. The interface would not change.

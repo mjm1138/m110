@@ -756,10 +756,10 @@ Legend: `[ ]` open · `[~]` partially done
 
 ## Sync & refresh
 
-- [ ] **Sync's remaining per-sync reads (P1–P6)** *(found 2026-12-02; proposal in
+- [ ] **Sync's remaining per-sync reads (P2–P6)** *(found 2026-12-02; proposal in
   [`docs-archive/sync-perf-2026-12/REPORT.md`](docs-archive/sync-perf-2026-12/REPORT.md) §3–4)*.
-  After `feature/sync-perf`, an unchanged sync still rebuilds every page on the UI
-  thread (P1, 0.4–0.65 s), byte-compares imported leftovers in `working_files/`
+  After `feature/sync-perf`, an unchanged sync still byte-compares imported
+  leftovers in `working_files/`
   against their copies (P2, ≈ 0.9 GB per sync on the live store; slow from a NAS),
   opens every stack header (P3), hashes every library master (P4), stats every
   sampled sub and light (P5), and lists every target's lights to find its device

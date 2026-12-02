@@ -18,7 +18,8 @@ python $BENCH/add_calibration.py $OUT                     # 1,478 raw darks/flat
 python $BENCH/add_working_files.py $OUT                   # imported leftovers in working_files/
 python $BENCH/add_nina_lights.py $OUT                     # 8 targets × 420 N.I.N.A. subs
 python $BENCH/profile_sync.py $OUT --runs 4               # run1 builds sandboxes; later runs = focus syncs
-QT_QPA_PLATFORM=offscreen python $BENCH/profile_ui_reload.py $OUT
+QT_QPA_PLATFORM=offscreen python $BENCH/profile_ui_reload.py $OUT      # each page's reload()
+QT_QPA_PLATFORM=offscreen python $BENCH/profile_apply_refresh.py $OUT  # the freeze as a sync lands, per page
 ```
 
 To compare two versions, export the other one with
