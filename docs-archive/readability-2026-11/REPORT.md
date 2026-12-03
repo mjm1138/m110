@@ -2049,4 +2049,4 @@ The findings run in descending severity (after verification), then by ID. Each o
 
 ## Appendix: findings JSON
 
-Rubric §7.4 asks for the findings as JSON at the end of the report. They are in [`findings.json`](findings.json), not inlined here, because inlining would roughly double this file past GitHub's Markdown-render limit. Its schema is the rubric's, plus `slice`, `reviewer_severity`, and `independent_verification`.
+Rubric §7.4 asks for the findings as JSON at the end of the report. They are in [`findings.json`](findings.json), not inlined here, because inlining would roughly double this file past GitHub's Markdown-render limit. Its schema is the rubric's, plus `slice`, `reviewer_severity`, and `independent_verification`. Since 2026-12-03 each finding also carries a `status` (`open`, `fixed` or `wontfix`; see `status_legend` in the file) and, once resolved, a `resolution` with the date, PR and commits. This report is the point-in-time record and is not updated as findings close; `findings.json` is.

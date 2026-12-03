@@ -72,10 +72,24 @@
    "reason": "Code-level choke points are visible (the F1 guard, outbox resolve-then-check, keyring, argv-only subprocess). But the main reading artifact (SECURITY_ASSESSMENT.md) contradicts the code, publish owns no folder it deletes from, and restore joins manifest paths without containment."
   }
  ],
+ "status_as_of": "2026-12-03",
+ "status_legend": {
+  "open": "No recorded fix. Not re-verified against current code unless resolution.note says so.",
+  "fixed": "Addressed on main; resolution gives the date, PR and commits.",
+  "wontfix": "Decided against; resolution.note gives the reason."
+ },
  "findings": [
   {
    "id": "R-BACKUP-PUBLISH-1",
    "title": "GC mark phase fails open: an unreadable manifest marks nothing, so its unique objects are swept",
+   "status": "fixed",
+   "resolution": {
+    "date": "2026-11-29",
+    "pr": 231,
+    "commits": [
+     "8b5a509"
+    ]
+   },
    "dimension": "D2",
    "severity": "Critical",
    "reviewer_severity": "Critical",
@@ -100,6 +114,14 @@
   {
    "id": "R-BACKUP-PUBLISH-2",
    "title": "Publish assumes it owns the output folder: the sweep deletes from it and the deploy pushes all of it",
+   "status": "fixed",
+   "resolution": {
+    "date": "2026-11-29",
+    "pr": 231,
+    "commits": [
+     "812af9d"
+    ]
+   },
    "dimension": "D12",
    "severity": "High",
    "reviewer_severity": "High",
@@ -124,6 +146,14 @@
   {
    "id": "R-LIBRARY-01",
    "title": "Goal TOML writer does not escape newlines, and the tolerant loader plus whole-file rewrite turn that into silent loss of every goal",
+   "status": "fixed",
+   "resolution": {
+    "date": "2026-11-29",
+    "pr": 231,
+    "commits": [
+     "3faa17b"
+    ]
+   },
    "dimension": "D4",
    "severity": "High",
    "reviewer_severity": "High",
@@ -148,6 +178,14 @@
   {
    "id": "R-PROCESSING-1",
    "title": "Final process/ cleanup is an unguarded rmtree, and outside the store process/ is the parent folder's",
+   "status": "fixed",
+   "resolution": {
+    "date": "2026-11-29",
+    "pr": 231,
+    "commits": [
+     "75f0876"
+    ]
+   },
    "dimension": "D2",
    "severity": "High",
    "reviewer_severity": "High",
@@ -172,6 +210,15 @@
   {
    "id": "R-UI-DIALOGS-01",
    "title": "stop_probes()/_stop_probe() block the GUI thread on a hung probe; they do not stop it",
+   "status": "fixed",
+   "resolution": {
+    "date": "2026-11-29",
+    "pr": 231,
+    "commits": [
+     "c765734",
+     "2dfb169"
+    ]
+   },
    "dimension": "D3",
    "severity": "High",
    "reviewer_severity": "High",
@@ -196,6 +243,7 @@
   {
    "id": "R-ASSISTANT-PLANNING-1",
    "title": "Tool schemas declare bounds the validator never enforces, so a proposal can preview one change and apply another",
+   "status": "open",
    "dimension": "D4",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -218,6 +266,7 @@
   {
    "id": "R-ASSISTANT-PLANNING-2",
    "title": "Proposal drift keys on totals.json mtime, which every window-focus sync rewrites, so nearly every proposal reads as 'library changed'",
+   "status": "open",
    "dimension": "D2",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -240,6 +289,15 @@
   {
    "id": "R-ASSISTANT-PLANNING-3",
    "title": "The assistant's write contract is described five different ways, and several descriptions predate the outbox",
+   "status": "fixed",
+   "resolution": {
+    "date": "2026-11-29",
+    "pr": 232,
+    "commits": [
+     "0f6f056"
+    ],
+    "note": "Doc fix; no behaviour change."
+   },
    "dimension": "D8",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -262,6 +320,7 @@
   {
    "id": "R-ASSISTANT-PLANNING-4",
    "title": "Direct-save path bypasses the outbox's quota and containment guarantees and contradicts the user-facing disclosure",
+   "status": "open",
    "dimension": "D12",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -284,6 +343,7 @@
   {
    "id": "R-ASSISTANT-PLANNING-5",
    "title": "observability() returns the horizon length as an in-band 'never closes' sentinel while its docstring promises None",
+   "status": "open",
    "dimension": "D8",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -306,6 +366,7 @@
   {
    "id": "R-ASSISTANT-PLANNING-6",
    "title": "The marginal-slot flag can only fire at exactly one duration because MIN_SLOT_MIN and MARGINAL_SLOT_MIN are both 30",
+   "status": "open",
    "dimension": "D7",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -328,6 +389,7 @@
   {
    "id": "R-BACKUP-PUBLISH-10",
    "title": "free_bytes returns 0 for 'unknown', and the local min-free loop reads that as a full disk; the loop is untested",
+   "status": "open",
    "dimension": "D4",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -350,6 +412,7 @@
   {
    "id": "R-BACKUP-PUBLISH-11",
    "title": "site.render keeps writing pages after Cancel and returns a normal-looking result; three cancel conventions in the slice",
+   "status": "open",
    "dimension": "D9",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -372,6 +435,15 @@
   {
    "id": "R-BACKUP-PUBLISH-3",
    "title": "resolve_format is preference-first, but its docs and a test name say destination-first; existing format also skips the hardlink probe",
+   "status": "fixed",
+   "resolution": {
+    "date": "2026-11-29",
+    "pr": 232,
+    "commits": [
+     "0f6f056"
+    ],
+    "note": "Doc fix; no behaviour change. The skipped hardlink probe is behaviour and was left alone."
+   },
    "dimension": "D8",
    "severity": "Medium",
    "reviewer_severity": "High",
@@ -396,6 +468,7 @@
   {
    "id": "R-BACKUP-PUBLISH-4",
    "title": "Cloud auto-backup due-check says it does no network I/O, then LISTs the bucket (and runs on the GUI thread)",
+   "status": "open",
    "dimension": "D2",
    "severity": "Medium",
    "reviewer_severity": "High",
@@ -420,6 +493,14 @@
   {
    "id": "R-BACKUP-PUBLISH-5",
    "title": "S3 _read_error turns every ClientError (AccessDenied, expired token, throttling) into KeyError, which restore reports as 'skipped existing'",
+   "status": "fixed",
+   "resolution": {
+    "date": "2026-11-29",
+    "pr": 233,
+    "commits": [
+     "d1f72b7"
+    ]
+   },
    "dimension": "D3",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -442,6 +523,14 @@
   {
    "id": "R-BACKUP-PUBLISH-6",
    "title": "pooled read paths collapse 'unreadable' into 'absent': verify blames a missing manifest or object, and restore of an unreadable manifest returns success",
+   "status": "fixed",
+   "resolution": {
+    "date": "2026-11-29",
+    "pr": 233,
+    "commits": [
+     "d1f72b7"
+    ]
+   },
    "dimension": "D2",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -464,6 +553,7 @@
   {
    "id": "R-BACKUP-PUBLISH-7",
    "title": "A damaged stored object is detected but never repaired; the comment implies it is handled",
+   "status": "open",
    "dimension": "D8",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -486,6 +576,7 @@
   {
    "id": "R-BACKUP-PUBLISH-8",
    "title": "Restore joins manifest-supplied relative paths to the target without containment; SECURITY_ASSESSMENT §2.5 no longer describes the code",
+   "status": "open",
    "dimension": "D12",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -508,6 +599,7 @@
   {
    "id": "R-BACKUP-PUBLISH-9",
    "title": "`destination: Path` annotations invite the Path('s3://…') mangling bug the code warns about",
+   "status": "open",
    "dimension": "D4",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -530,6 +622,15 @@
   {
    "id": "R-INGEST-1",
    "title": "Session `date` is documented as an 'observing night label' but is the local (or UTC) calendar date of each sub",
+   "status": "fixed",
+   "resolution": {
+    "date": "2026-11-29",
+    "pr": 232,
+    "commits": [
+     "0f6f056"
+    ],
+    "note": "Doc fix; no behaviour change."
+   },
    "dimension": "D8",
    "severity": "Medium",
    "reviewer_severity": "High",
@@ -554,6 +655,7 @@
   {
    "id": "R-INGEST-10",
    "title": "Author-store constants (SKIP_DIRS, NEW_START, EQ_FROM) ship to every user; SKIP_DIRS has no rationale anywhere",
+   "status": "open",
    "dimension": "D10",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -576,6 +678,7 @@
   {
    "id": "R-INGEST-2",
    "title": "apply_ops advertises content-aware collision handling, but the planner silently drops any file whose name already exists in the store",
+   "status": "open",
    "dimension": "D8",
    "severity": "Medium",
    "reviewer_severity": "High",
@@ -600,6 +703,7 @@
   {
    "id": "R-INGEST-3",
    "title": "Sexagesimal Dec parser gets the sign wrong in the magnitude: '-05 23 28' parses as -4.61 deg",
+   "status": "open",
    "dimension": "D10",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -622,6 +726,15 @@
   {
    "id": "R-INGEST-4",
    "title": "_classify_raw_dir docstring says the folder name is used only when it names a catalog object, but a typed light without OBJECT creates a target from any folder",
+   "status": "fixed",
+   "resolution": {
+    "date": "2026-11-29",
+    "pr": 232,
+    "commits": [
+     "0f6f056"
+    ],
+    "note": "Doc fix; no behaviour change. The unknown-folder-name decision is still open."
+   },
    "dimension": "D8",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -644,6 +757,15 @@
   {
    "id": "R-INGEST-5",
    "title": "Device key is described as 'the TELESCOP string' in devices.py and config.py, but it is the capture-profile key (INSTRUME-derived for N.I.N.A.)",
+   "status": "fixed",
+   "resolution": {
+    "date": "2026-11-29",
+    "pr": 232,
+    "commits": [
+     "0f6f056"
+    ],
+    "note": "Doc fix; no behaviour change."
+   },
    "dimension": "D8",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -666,6 +788,7 @@
   {
    "id": "R-INGEST-6",
    "title": "device_rollup reads every master's full bytes on each refresh while its docstring says a refresh reads only unseen masters",
+   "status": "open",
    "dimension": "D2",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -688,6 +811,7 @@
   {
    "id": "R-INGEST-7",
    "title": "Header facts are untyped dicts parsed three different ways, with diverging fallbacks",
+   "status": "open",
    "dimension": "D4",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -710,6 +834,15 @@
   {
    "id": "R-INGEST-8",
    "title": "IngestOp/IngestGroup `kind` is a free string whose documented value list is stale (7 of 16)",
+   "status": "fixed",
+   "resolution": {
+    "date": "2026-11-29",
+    "pr": 232,
+    "commits": [
+     "0f6f056"
+    ],
+    "note": "Doc fix; no behaviour change."
+   },
    "dimension": "D4",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -732,6 +865,7 @@
   {
    "id": "R-INGEST-9",
    "title": "scan_sessions.scan() calls sys.exit(1) from inside the in-process refresh",
+   "status": "open",
    "dimension": "D2",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -754,6 +888,7 @@
   {
    "id": "R-LIBRARY-02",
    "title": "`rederive()` is documented as 'instant' but runs the full derive, including sandbox byte-compares, and three UI callers run it on the main thread",
+   "status": "open",
    "dimension": "D8",
    "severity": "Medium",
    "reviewer_severity": "High",
@@ -778,6 +913,7 @@
   {
    "id": "R-LIBRARY-03",
    "title": "Two designation indexes with nearly identical names normalise differently, so Add object resolves 'M 31' and 'C 6' to new stubs",
+   "status": "open",
    "dimension": "D9",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -800,6 +936,7 @@
   {
    "id": "R-LIBRARY-04",
    "title": "Every sync makes network name lookups and changes the process-wide socket timeout, hidden behind `_simbad_coords`",
+   "status": "open",
    "dimension": "D2",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -822,6 +959,15 @@
   {
    "id": "R-LIBRARY-05",
    "title": "build_processing calls the byte-comparing `workflows_with_output` twice per folder",
+   "status": "fixed",
+   "resolution": {
+    "date": "2026-12-02",
+    "pr": 238,
+    "commits": [
+     "b0baed9"
+    ],
+    "note": "Fixed by the sync-perf work: build_processing calls workflows_with_output once per folder. Not cited in the commit."
+   },
    "dimension": "D2",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -844,6 +990,7 @@
   {
    "id": "R-LIBRARY-06",
    "title": "`img_hash` is described as a content hash but hashes only mtime + size",
+   "status": "open",
    "dimension": "D3",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -866,6 +1013,15 @@
   {
    "id": "R-LIBRARY-07",
    "title": "Module headers of the refresh/derive path still describe the port-era design",
+   "status": "fixed",
+   "resolution": {
+    "date": "2026-11-29",
+    "pr": 232,
+    "commits": [
+     "0f6f056"
+    ],
+    "note": "Doc fix; no behaviour change."
+   },
    "dimension": "D8",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -888,6 +1044,7 @@
   {
    "id": "R-PROCESSING-2",
    "title": "The plan's stack script can carry unselect lines from a previous run's scratch; _execute rebuilds it only when the new check finds something",
+   "status": "open",
    "dimension": "D2",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -910,6 +1067,7 @@
   {
    "id": "R-PROCESSING-3",
    "title": "PrepJob.filt means 'job folder token, or \"\" for the single-job root', and its own module compares it to the label; every single-job next-steps.md claims a calibration split",
+   "status": "open",
    "dimension": "D3",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -932,6 +1090,7 @@
   {
    "id": "R-PROCESSING-4",
    "title": "Two drizzle_for functions share a name and tiers but disagree on pixfrac, so a false 'mosaic' warning fires",
+   "status": "open",
    "dimension": "D9",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -954,6 +1113,15 @@
   {
    "id": "R-PROCESSING-5",
    "title": "calibration_for_stack's docstring says raw calibration sets are skipped; the code builds masters from them",
+   "status": "fixed",
+   "resolution": {
+    "date": "2026-11-29",
+    "pr": 232,
+    "commits": [
+     "0f6f056"
+    ],
+    "note": "Doc fix; no behaviour change."
+   },
    "dimension": "D8",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -976,6 +1144,15 @@
   {
    "id": "R-PROCESSING-6",
    "title": "Security assessment's subprocess inventory predates m110-stack and Stackhammer, which run binaries found via user-writable config",
+   "status": "fixed",
+   "resolution": {
+    "date": "2026-11-29",
+    "pr": 232,
+    "commits": [
+     "0f6f056"
+    ],
+    "note": "Doc fix; no behaviour change."
+   },
    "dimension": "D12",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -998,6 +1175,7 @@
   {
    "id": "R-UI-DIALOGS-02",
    "title": "Two worker dialogs still drop QThreads with a bare deleteLater, and the 'every dialog' guard test checks a hard-coded list of four",
+   "status": "open",
    "dimension": "D9",
    "severity": "Medium",
    "reviewer_severity": "High",
@@ -1022,6 +1200,7 @@
   {
    "id": "R-UI-DIALOGS-03",
    "title": "Site editor's Compute/Import overwrite the saved profile's mask files immediately, though the code says 'persisted on Save'",
+   "status": "open",
    "dimension": "D2",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -1044,6 +1223,7 @@
   {
    "id": "R-UI-DIALOGS-04",
    "title": "Ingest apply worker works out which targets to auto-prep by indexing a display-only path field",
+   "status": "open",
    "dimension": "D4",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -1066,6 +1246,7 @@
   {
    "id": "R-UI-DIALOGS-05",
    "title": "IngestDialog is unreachable from the app but still tested and documented as the import flow; the live page imports its private workers",
+   "status": "open",
    "dimension": "D6",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -1088,6 +1269,7 @@
   {
    "id": "R-UI-DIALOGS-06",
    "title": "RestoreDialog does destination I/O on the GUI thread, which the Backup pane says freezes on slow shares and buckets",
+   "status": "open",
    "dimension": "D2",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -1110,6 +1292,7 @@
   {
    "id": "R-UI-DIALOGS-07",
    "title": "Sexagesimal formatters copied into two UI modules round to '59m60.0s' / '60″'; the boundary is untested",
+   "status": "open",
    "dimension": "D5",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -1132,6 +1315,7 @@
   {
    "id": "R-UI-SHELL-1",
    "title": "Worker teardown guards are defeated or missing in the shell and pages, against the project's own drain_worker rule",
+   "status": "open",
    "dimension": "D2",
    "severity": "Medium",
    "reviewer_severity": "High",
@@ -1156,6 +1340,7 @@
   {
    "id": "R-UI-SHELL-2",
    "title": "Processing sidebar badge (and page subtitle) double-count targets that are both ready-to-import and out-of-date or not-processed",
+   "status": "open",
    "dimension": "D3",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -1178,6 +1363,7 @@
   {
    "id": "R-UI-SHELL-3",
    "title": "RA/Dec sexagesimal formatters can emit 60 seconds (e.g. '+47°59′60″', '23h59m60.0s'); edge cases untested and the code is duplicated",
+   "status": "open",
    "dimension": "D5",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -1200,6 +1386,7 @@
   {
    "id": "R-UI-SHELL-4",
    "title": "dark_gap_item contains a second, unreachable implementation after its return",
+   "status": "open",
    "dimension": "D8",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -1222,6 +1409,14 @@
   {
    "id": "R-UI-SHELL-5",
    "title": "A malformed library.toml (LibraryParseError) is handled three different ways across the slice",
+   "status": "fixed",
+   "resolution": {
+    "date": "2026-11-29",
+    "pr": 233,
+    "commits": [
+     "60013af"
+    ]
+   },
    "dimension": "D2",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -1244,6 +1439,16 @@
   {
    "id": "R-X-1",
    "title": "settings.json is read-modify-written non-atomically from several threads and processes; a torn read silently becomes {} and the next save wipes all settings",
+   "status": "fixed",
+   "resolution": {
+    "date": "2026-11-29",
+    "pr": 233,
+    "commits": [
+     "b7ab687",
+     "fbc9d79",
+     "969fde9"
+    ]
+   },
    "dimension": "D2",
    "severity": "Medium",
    "reviewer_severity": "High",
@@ -1268,6 +1473,15 @@
   {
    "id": "R-X-10",
    "title": "Six byte-identical hand-rolled TOML string quoters, none escaping control characters, each behind a tolerant loader",
+   "status": "fixed",
+   "resolution": {
+    "date": "2026-11-29",
+    "pr": 231,
+    "commits": [
+     "3faa17b"
+    ],
+    "note": "Fixed with R-LIBRARY-01: all six quoters delegate to tomlstr.basic_string. Not cited in the commit."
+   },
    "dimension": "D9",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -1290,6 +1504,15 @@
   {
    "id": "R-X-12",
    "title": "SECURITY_ASSESSMENT.md contradicts the code in at least ten places",
+   "status": "fixed",
+   "resolution": {
+    "date": "2026-11-29",
+    "pr": 232,
+    "commits": [
+     "0f6f056"
+    ],
+    "note": "Doc fix; no behaviour change."
+   },
    "dimension": "D8",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -1312,6 +1535,7 @@
   {
    "id": "R-X-2",
    "title": "Assistant's how_to_run names a target that m110-stack resolves cwd-first and against its own data root, so the run can stack, and clean, a different folder than the one planned",
+   "status": "open",
    "dimension": "D2",
    "severity": "Medium",
    "reviewer_severity": "High",
@@ -1336,6 +1560,7 @@
   {
    "id": "R-X-3",
    "title": "plan_stack / plan_stackhammer join the model-supplied target into a path with no single-segment check, contradicting the 'resolve by enumeration' invariant",
+   "status": "open",
    "dimension": "D12",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -1358,6 +1583,7 @@
   {
    "id": "R-X-4",
    "title": "MCP errors reach the model in three wire shapes, and a malformed library.toml becomes 'failed unexpectedly. See the M110 server log', a log that does not exist",
+   "status": "open",
    "dimension": "D11",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -1380,6 +1606,15 @@
   {
    "id": "R-X-5",
    "title": "LibraryParseError is a typed contract caught by name in two UI sites; about 12 engine and UI sites downgrade it to an empty library with no log",
+   "status": "fixed",
+   "resolution": {
+    "date": "2026-11-29",
+    "pr": 233,
+    "commits": [
+     "a9335b2",
+     "60013af"
+    ]
+   },
    "dimension": "D9",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -1402,6 +1637,7 @@
   {
    "id": "R-X-6",
    "title": "Project-wide rules are enforced by tests scoped to hard-coded subsets, and the code outside each subset already violates the rule",
+   "status": "open",
    "dimension": "D5",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -1424,6 +1660,7 @@
   {
    "id": "R-X-7",
    "title": "'Read-only' MCP tools reach an engine writer transitively: load_library's self-heal rewrites library.toml from the server process",
+   "status": "open",
    "dimension": "D2",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -1446,6 +1683,7 @@
   {
    "id": "R-X-8",
    "title": "The F3 decompression-bomb 'ceiling' raises Pillow's default limit, is set as a process-global only when _open_image runs, and does not cover FITS/TIFF",
+   "status": "open",
    "dimension": "D12",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -1468,6 +1706,14 @@
   {
    "id": "R-X-9",
    "title": "Proposal inputs are validated inconsistently across propose tools and apply handlers; a pin slug carrying a newline silently erases every pin",
+   "status": "fixed",
+   "resolution": {
+    "date": "2026-11-29",
+    "pr": 233,
+    "commits": [
+     "a9335b2"
+    ]
+   },
    "dimension": "D11",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -1490,6 +1736,7 @@
   {
    "id": "R-ASSISTANT-PLANNING-10",
    "title": "Two allowlists define 'applicable' actions: SAFE_WRITE_ACTIONS (seven, with handler strings that are never dispatched) and _HANDLERS (five)",
+   "status": "open",
    "dimension": "D1",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -1512,6 +1759,7 @@
   {
    "id": "R-ASSISTANT-PLANNING-11",
    "title": "tools/guides.py holds get_skill while tools/docs.py holds the saved field-guides tool",
+   "status": "open",
    "dimension": "D3",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -1534,6 +1782,7 @@
   {
    "id": "R-ASSISTANT-PLANNING-12",
    "title": "A proposal's target.slug can hold a capture folder plus filter ('M51/LP'), which check_drift then reads as a journal slug",
+   "status": "open",
    "dimension": "D3",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -1556,6 +1805,7 @@
   {
    "id": "R-ASSISTANT-PLANNING-13",
    "title": "load_device's default argument is a sentinel meaning 'the active telescope', not the file the name designates",
+   "status": "open",
    "dimension": "D3",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -1578,6 +1828,7 @@
   {
    "id": "R-ASSISTANT-PLANNING-14",
    "title": "Site profile TOML is applied with setattr and no type check; failures surface far away and are misattributed to astropy",
+   "status": "open",
    "dimension": "D4",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -1600,6 +1851,7 @@
   {
    "id": "R-ASSISTANT-PLANNING-15",
    "title": "cli_add_command builds a POSIX shell line with Windows quoting rules and a raw double-quoted data root",
+   "status": "open",
    "dimension": "D9",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -1622,6 +1874,7 @@
   {
    "id": "R-ASSISTANT-PLANNING-7",
    "title": "refresh_prioritized swallows every exception without a log line, against the module's own 'no silent downgrade' rule",
+   "status": "open",
    "dimension": "D2",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -1644,6 +1897,7 @@
   {
    "id": "R-ASSISTANT-PLANNING-8",
    "title": "night_track docstring says moon separation is at transit; the code measures it at the proposed start",
+   "status": "open",
    "dimension": "D8",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -1666,6 +1920,7 @@
   {
    "id": "R-ASSISTANT-PLANNING-9",
    "title": "_preset_job_dir's 'a name, never a path' check admits '..', so a crafted envelope can place a preset outside the Siril sandbox",
+   "status": "open",
    "dimension": "D12",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -1688,6 +1943,7 @@
   {
    "id": "R-BACKUP-PUBLISH-12",
    "title": "Swept and pruned counts are not what was deleted; the S3 adapter's 'accurate count' rationale is discarded",
+   "status": "open",
    "dimension": "D8",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -1710,6 +1966,7 @@
   {
    "id": "R-BACKUP-PUBLISH-13",
    "title": "retention reads and writes pooled's state.json through private helpers and adds a field pooled doesn't declare",
+   "status": "open",
    "dimension": "D6",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -1732,6 +1989,7 @@
   {
    "id": "R-BACKUP-PUBLISH-14",
    "title": "Finished-tier detection matches the display label string 'Finished render' literally in three modules",
+   "status": "open",
    "dimension": "D3",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -1754,6 +2012,7 @@
   {
    "id": "R-BACKUP-PUBLISH-15",
    "title": "Façade keeps `os` and `_free_bytes` re-exports 'for callers/tests' that nothing uses, and patching them would have no effect",
+   "status": "open",
    "dimension": "D1",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -1776,6 +2035,7 @@
   {
    "id": "R-INGEST-11",
    "title": "config.is_light_frame means 'FITS that is not a processing product' and returns True for darks and flats",
+   "status": "open",
    "dimension": "D3",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -1798,6 +2058,7 @@
   {
    "id": "R-INGEST-12",
    "title": "calibration._night is called 'the local capture night' but on DATE-OBS (UTC) it is a UTC-minus-12h date",
+   "status": "open",
    "dimension": "D3",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -1820,6 +2081,7 @@
   {
    "id": "R-INGEST-13",
    "title": "The cross-module path-segment sanitizer is a private ingest helper; calibration imports ingest internals to reach it",
+   "status": "open",
    "dimension": "D6",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -1842,6 +2104,7 @@
   {
    "id": "R-INGEST-14",
    "title": "Stale or garbled module-level prose in scan_sessions and config.ensure_data_root",
+   "status": "open",
    "dimension": "D8",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -1864,6 +2127,7 @@
   {
    "id": "R-INGEST-15",
    "title": "_hold_names can produce an absolute holding label ('/_a_a') for nested same-named dirs",
+   "status": "open",
    "dimension": "D5",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -1886,6 +2150,7 @@
   {
    "id": "R-INGEST-16",
    "title": "The v3->v4 library purge re-runs on every restore against today's folder_to_slugs, not v4's",
+   "status": "open",
    "dimension": "D1",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -1908,6 +2173,7 @@
   {
    "id": "R-INGEST-17",
    "title": "CaptureProfile.darks_applied is a bool|str tri-state with magic strings, one of them unused",
+   "status": "open",
    "dimension": "D4",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -1930,6 +2196,7 @@
   {
    "id": "R-LIBRARY-08",
    "title": "library.toml writer contract is misstated: a loader that writes, a stale 'only writer' claim, and a rewrite that 'loses nothing' but drops comments",
+   "status": "open",
    "dimension": "D2",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -1952,6 +2219,7 @@
   {
    "id": "R-LIBRARY-09",
    "title": "build_derived.compute reads library.toml with its own loader, bypassing load_library's heal and friendly error",
+   "status": "open",
    "dimension": "D9",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -1974,6 +2242,7 @@
   {
    "id": "R-LIBRARY-10",
    "title": "logsetup, an engine module documented as Qt-free, imports m110.ui.about_dialog (PySide6)",
+   "status": "open",
    "dimension": "D6",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -1996,6 +2265,7 @@
   {
    "id": "R-LIBRARY-11",
    "title": "Status values compared as string literals across three vocabularies",
+   "status": "open",
    "dimension": "D4",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -2018,6 +2288,7 @@
   {
    "id": "R-LIBRARY-12",
    "title": "build_processing returns two shapes; the early return lacks the 'counts' key that write() indexes",
+   "status": "open",
    "dimension": "D4",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -2040,6 +2311,7 @@
   {
    "id": "R-LIBRARY-13",
    "title": "Two size parsers in one module disagree on arcseconds",
+   "status": "open",
    "dimension": "D9",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -2062,6 +2334,7 @@
   {
    "id": "R-LIBRARY-14",
    "title": "Port-era leftovers in build_derived: unused SKIP_DIRS and a function named after the retired priorities path",
+   "status": "open",
    "dimension": "D3",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -2084,6 +2357,7 @@
   {
    "id": "R-LIBRARY-15",
    "title": "goals.toml example in the docstring shows designations, but members are slugs",
+   "status": "open",
    "dimension": "D8",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -2106,6 +2380,7 @@
   {
    "id": "R-LIBRARY-16",
    "title": "`remove_goal_members_from_library` docstring promises captured objects always stay, but it trusts whatever derived/totals.json exists",
+   "status": "open",
    "dimension": "D2",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -2128,6 +2403,7 @@
   {
    "id": "R-LIBRARY-17",
    "title": "set_active_goals([]) silently re-activates Messier",
+   "status": "open",
    "dimension": "D2",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -2150,6 +2426,7 @@
   {
    "id": "R-LIBRARY-18",
    "title": "webexport control flow keyed on an exception's message string, plus duplicate private aliases",
+   "status": "open",
    "dimension": "D7",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -2172,6 +2449,7 @@
   {
    "id": "R-LIBRARY-19",
    "title": "discover_images takes `slug` and `by_folder` but uses neither",
+   "status": "open",
    "dimension": "D3",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -2194,6 +2472,7 @@
   {
    "id": "R-PROCESSING-10",
    "title": "--compress-quant help states default 16; the proposal defaults to 64",
+   "status": "open",
    "dimension": "D8",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -2216,6 +2495,7 @@
   {
    "id": "R-PROCESSING-11",
    "title": "Query-named stack_in_progress deletes stale markers, and scan_finished calls it while documented as read-only",
+   "status": "open",
    "dimension": "D2",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -2238,6 +2518,7 @@
   {
    "id": "R-PROCESSING-12",
    "title": "Five different definitions of 'job dir' across roundtrip and siril",
+   "status": "open",
    "dimension": "D1",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -2260,6 +2541,7 @@
   {
    "id": "R-PROCESSING-13",
    "title": "Siril's import skip set omits darks/flats/biases although its comment says it skips the hardlinked inputs",
+   "status": "open",
    "dimension": "D9",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -2282,6 +2564,7 @@
   {
    "id": "R-PROCESSING-14",
    "title": "Stackhammer run tolerates a failed Siril step only when the external step is named exactly 'plate solve'",
+   "status": "open",
    "dimension": "D4",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -2304,6 +2587,7 @@
   {
    "id": "R-PROCESSING-15",
    "title": "Detached comment block in roundtrip with a fragmentary description and an empty issue reference",
+   "status": "open",
    "dimension": "D8",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -2326,6 +2610,7 @@
   {
    "id": "R-PROCESSING-7",
    "title": "apply_prep comment says calibration links go to the sandbox root, contradicting the per-job-dir rule",
+   "status": "open",
    "dimension": "D8",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -2348,6 +2633,7 @@
   {
    "id": "R-PROCESSING-8",
    "title": "AstroWizard module docstring and working_dirs describe the sandbox before it gained lights/",
+   "status": "open",
    "dimension": "D8",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -2370,6 +2656,7 @@
   {
    "id": "R-PROCESSING-9",
    "title": "processing.py module docstring still says only Siril is implemented",
+   "status": "open",
    "dimension": "D8",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -2392,6 +2679,7 @@
   {
    "id": "R-UI-DIALOGS-08",
    "title": "Two private _open_folder copies bypass the shared reveal helpers and _child_env and swallow every error",
+   "status": "open",
    "dimension": "D9",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -2414,6 +2702,7 @@
   {
    "id": "R-UI-DIALOGS-09",
    "title": "Untrusted file and header text goes into rich-text labels unescaped, while sibling dialogs escape it",
+   "status": "open",
    "dimension": "D12",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -2436,6 +2725,7 @@
   {
    "id": "R-UI-DIALOGS-10",
    "title": "build_qss() is named like a pure builder but writes SVG files into a shared temp directory",
+   "status": "open",
    "dimension": "D2",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -2458,6 +2748,7 @@
   {
    "id": "R-UI-DIALOGS-11",
    "title": "icons.icon(theme=...) uses only the palette's name, so LIGHT_WELL quietly resolves to DARK; THEMES and ALL_THEMES are duplicates",
+   "status": "open",
    "dimension": "D3",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -2480,6 +2771,7 @@
   {
    "id": "R-UI-DIALOGS-12",
    "title": "Stale or misleading cross-references in docstrings",
+   "status": "open",
    "dimension": "D8",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -2502,6 +2794,7 @@
   {
    "id": "R-UI-DIALOGS-13",
    "title": "Assistant review parses model-written outbox files in a selection slot with no guard, and parses them again in _accept via __import__",
+   "status": "open",
    "dimension": "D4",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -2524,6 +2817,7 @@
   {
    "id": "R-UI-DIALOGS-14",
    "title": "_apply_format writes the LOCAL slot directly, bypassing _commit and self.slot",
+   "status": "open",
    "dimension": "D2",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -2546,6 +2840,7 @@
   {
    "id": "R-UI-SHELL-10",
    "title": "Stale or misplaced comments and docstrings",
+   "status": "open",
    "dimension": "D8",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -2568,6 +2863,7 @@
   {
    "id": "R-UI-SHELL-11",
    "title": "Import page uses private workers from the retired IngestDialog module, and dead sentinels remain",
+   "status": "open",
    "dimension": "D6",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -2590,6 +2886,7 @@
   {
    "id": "R-UI-SHELL-12",
    "title": "Devices limits editor maps a None ceiling to 90° but diffs against None, so it would record a spurious override",
+   "status": "open",
    "dimension": "D4",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -2612,6 +2909,7 @@
   {
    "id": "R-UI-SHELL-13",
    "title": "reveal_in_manager is an unlisted subprocess site, and its Windows branch skips _child_env",
+   "status": "open",
    "dimension": "D12",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -2634,6 +2932,7 @@
   {
    "id": "R-UI-SHELL-14",
    "title": "Deferral of open_object out of item-view handlers is inconsistent",
+   "status": "open",
    "dimension": "D9",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -2656,6 +2955,7 @@
   {
    "id": "R-UI-SHELL-15",
    "title": "_export_stem claims a filename-safe stem but only strips spaces from user-editable ids",
+   "status": "open",
    "dimension": "D8",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -2678,6 +2978,7 @@
   {
    "id": "R-UI-SHELL-16",
    "title": "Journal feed orders cards by comparing timestamps from three different sources",
+   "status": "open",
    "dimension": "D4",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -2700,6 +3001,7 @@
   {
    "id": "R-UI-SHELL-17",
    "title": "widgets.py, described as 'Shared UI helpers', holds launch policy, process spawning and derived-data queries",
+   "status": "open",
    "dimension": "D6",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -2722,6 +3024,7 @@
   {
    "id": "R-UI-SHELL-18",
    "title": "PlanningPage plan state is partly created outside __init__ and read back with getattr defaults",
+   "status": "open",
    "dimension": "D2",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -2744,6 +3047,7 @@
   {
    "id": "R-UI-SHELL-6",
    "title": "main.py relies on CatalogPage/DetailPane private members and duplicates the fill/enrich availability rule using engine private functions",
+   "status": "open",
    "dimension": "D6",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -2766,6 +3070,7 @@
   {
    "id": "R-UI-SHELL-7",
    "title": "STATUS_ROLE means different item-data roles in widgets.py and image_grid.py",
+   "status": "open",
    "dimension": "D3",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -2788,6 +3093,7 @@
   {
    "id": "R-UI-SHELL-8",
    "title": "Import remap combo opens a modal from currentTextChanged (combo popup or wheel), contrary to the documented nested-loop rule",
+   "status": "open",
    "dimension": "D7",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -2810,6 +3116,7 @@
   {
    "id": "R-UI-SHELL-9",
    "title": "Holding-area refresh swallows every exception and then reports 'Nothing held.'",
+   "status": "open",
    "dimension": "D2",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -2832,6 +3139,7 @@
   {
    "id": "R-X-11",
    "title": "Path-safety logic is spread over five sanitizers and four containment idioms, and the security-critical helpers are private names imported across modules",
+   "status": "open",
    "dimension": "D12",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -2854,6 +3162,7 @@
   {
    "id": "R-X-13",
    "title": "Published journal HTML passes raw HTML through and is marked |safe, so the F7 impact ceiling is understated",
+   "status": "open",
    "dimension": "D12",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -2876,6 +3185,7 @@
   {
    "id": "R-X-14",
    "title": "Engine failure reports use print() in about 10 library sites, which bypasses the bug-report log and forces the MCP stdout redirect",
+   "status": "open",
    "dimension": "D9",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -2898,6 +3208,7 @@
   {
    "id": "R-X-15",
    "title": "Proposal summaries and one tool description hand-write UI paths and behaviour that have drifted from the app",
+   "status": "open",
    "dimension": "D11",
    "severity": "Low",
    "reviewer_severity": "Low",
@@ -2920,6 +3231,7 @@
   {
    "id": "R-ASSISTANT-PLANNING-16",
    "title": "Stale planning prose: 'online' glow lookup, 'deep-remaining duration caps', 'build_prioritized degrades'",
+   "status": "open",
    "dimension": "D8",
    "severity": "Info",
    "reviewer_severity": "Info",
@@ -2942,6 +3254,7 @@
   {
    "id": "R-PROCESSING-16",
    "title": "Dead constant _CAL_STAGE duplicates _stage_names",
+   "status": "open",
    "dimension": "D8",
    "severity": "Info",
    "reviewer_severity": "Info",
