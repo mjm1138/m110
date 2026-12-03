@@ -327,7 +327,7 @@
     "commits": [
      "19fa97d"
     ],
-    "note": "Per-file limit on both paths; direct save is capped on Plans/ as a whole (200 files / 32 MB) and stages in the outbox past that; fieldguide.save is exclusive-create. Disclosure and README name the setting."
+    "note": "Per-file limit on both paths; direct save is capped on Plans/ as a whole (2000 files / 512 MB, its own constants) and stages in the outbox past that; fieldguide.save is exclusive-create. Disclosure and README name the setting."
    },
    "dimension": "D12",
    "severity": "Medium",

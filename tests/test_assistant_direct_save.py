@@ -69,6 +69,7 @@ def test_size_is_counted_in_bytes_not_characters(direct):
 def test_a_looping_model_cannot_fill_plans(direct, monkeypatch):
     """The outbox's promise, for the second writer: past the folder quota a
     guide is staged (under the outbox's own quota), and past that, refused."""
+    monkeypatch.setattr(saving, "PLANS_MAX_FILES", 3)
     monkeypatch.setattr(outbox, "MAX_FILES", 3)
     results = [save(title=f"Night {i}") for i in range(6)]
     assert [r["saved"] for r in results] == [True] * 3 + [False] * 3
@@ -80,11 +81,27 @@ def test_a_looping_model_cannot_fill_plans(direct, monkeypatch):
 
 
 def test_the_byte_quota_counts_what_plans_already_holds(direct, monkeypatch):
-    monkeypatch.setattr(outbox, "MAX_TOTAL_BYTES", 100)
+    monkeypatch.setattr(saving, "PLANS_MAX_TOTAL_BYTES", 100)
     config.PLANS_DIR.mkdir(parents=True, exist_ok=True)
     (config.PLANS_DIR / "mine.md").write_text("u" * 90)       # the user's own guide
     out = save(markdown="# x\n" + "y" * 20)
     assert out["staged"] and _plans() == ["mine.md"]
+
+
+def test_plans_has_its_own_quota_above_the_outbox(direct, monkeypatch):
+    """`Plans/` holds the user's guides too, so its ceiling is its own and far
+    above the outbox's: a folder past the outbox's count still saves directly,
+    and the staged-instead message states the folder's numbers."""
+    assert (saving.PLANS_MAX_FILES, saving.PLANS_MAX_TOTAL_BYTES) == (2000, 512 * 1024 * 1024)
+    assert (outbox.MAX_FILES, outbox.MAX_TOTAL_BYTES) == (200, 32 * 1024 * 1024)
+    config.PLANS_DIR.mkdir(parents=True, exist_ok=True)
+    for i in range(outbox.MAX_FILES + 1):
+        (config.PLANS_DIR / f"mine_{i}.md").write_text("u")
+    assert save()["saved"]
+    monkeypatch.setattr(saving, "PLANS_MAX_FILES", 1)
+    out = save(title="Next")
+    assert out["staged"] and "2000 files or 512 MB" not in out["message"]
+    assert "1 files or 512 MB" in out["message"]
 
 
 def test_a_hostile_title_cannot_leave_plans(direct, tmp_path):

@@ -56,9 +56,11 @@ changes a **user** would notice, per release.
   assistant, and the note in the staging folder, also said the staging folder was
   the only place the assistant could write, which was not true once you ticked the
   setting. Now a saved plan is limited to 2 MB either way, and direct saving stops
-  adding to `Plans/` once the folder holds 200 files or 32 MB; after that a plan
-  waits for you in the review prompt as usual. Both messages now mention the
-  setting. Details in
+  adding to `Plans/` once the folder holds 2000 files or 512 MB; after that a plan
+  waits for you in the review prompt as usual. That ceiling is set high on purpose,
+  because your own plans count toward it: you should never meet it in normal use,
+  and the most a looping assistant can now add is about half a gigabyte. Both
+  messages now mention the setting. Details in
   [`docs-archive/SECURITY_ASSESSMENT.md`](docs-archive/SECURITY_ASSESSMENT.md) §2.4.
 
 ### Changed

@@ -67,9 +67,9 @@ Suggested *changes* — pins, scoring weights, journal entries — are returned 
 
 **One opt-in widens this:** turning on direct-save lets a field guide the
 assistant drafts skip staging and land in your `Plans/` folder as a new file. It
-still only creates, under a name M110 builds, and under the same limits: 2 MB per
-plan, and once `Plans/` holds 200 files or 32 MB a plan is staged for review
-instead of saved directly.
+still only creates, under a name M110 builds, and within limits: 2 MB per plan,
+and once `Plans/` holds 2000 files or 512 MB a plan is staged for review instead
+of saved directly.
 
 If you find a way to make an assistant tool modify or delete anything outside the
 outbox, that is a security bug and we want the report.

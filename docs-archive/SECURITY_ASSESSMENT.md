@@ -163,7 +163,7 @@ step). ✅ built defensively.
 
 **The write boundary.** M0 was strictly read-only; M0.5 relaxed it precisely: no tool
 modifies or deletes anything, and a tool may **create** a file only inside
-`.m110_internal_data/assistant/outbox`. *[2026-11: see §8 C5 for the one opt-in second path, `assistant_direct_save`, bounded since 2026-12-03.]* `outbox._resolved_within` resolves **then**
+`.m110_internal_data/assistant/outbox`. *[2026-11: see §8 C5 for the one opt-in second path, `assistant_direct_save`, bounded since 2026-12-03 by its own, larger quota.]* `outbox._resolved_within` resolves **then**
 checks containment (the correct order — checking first is how symlink escapes get
 through), `safe_name` discards any directory part rather than resolving it, and quotas
 (200 files / 2 MB each / 32 MB total) bound a looping model. Nothing in the outbox is
@@ -620,14 +620,17 @@ R-ASSISTANT-PLANNING-4.~~ The §2.4 test layers sanction exactly this one call
 - *Size:* one guide is held to `outbox.MAX_BYTES_PER_FILE` (2 MB, counted in bytes)
   on either path.
 - *Quota:* direct save adds to `Plans/` only while the folder holds fewer than
-  `outbox.MAX_FILES` (200) files and would stay within `outbox.MAX_TOTAL_BYTES`
-  (32 MB). Past that the guide is **staged in the outbox instead**, under the
+  `saving.PLANS_MAX_FILES` (2000) files and would stay within
+  `saving.PLANS_MAX_TOTAL_BYTES` (512 MB). Past that the guide is **staged in the outbox instead**, under the
   outbox's own quota, and past *that* refused. So the bound on what a looping model
   can add is the two quotas together, and the user's request still lands somewhere.
   The cap is on the folder as a whole, the user's own guides included: nothing
   records which guides an assistant wrote, and a ledger would be a file a tool
-  modifies. A user who keeps more than 200 plans gets staging back; that is the
-  trade.
+  modifies. Because the user's guides count, the folder has its own constants
+  rather than the outbox's 200 / 32 MB, set where normal use never reaches them
+  (owner's call, PR 239 review). The trade is the size of the bound: a looping
+  model can add up to 512 MB to `Plans/` plus the outbox's 32 MB, bounded but no
+  longer small. A user who keeps more than 2000 plans gets staging back.
 - *Create-only:* `fieldguide.save` now opens for exclusive create and takes the next
   numbered name on a clash, so a name that appears between check and write, or a
   symlink at that name (which `exists()` reads as absent when dangling), is never

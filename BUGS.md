@@ -1620,8 +1620,8 @@ is a release blocker for 0.3.0-beta.1 except F8, which is one line.
   and the outbox README said the staging folder was the only place the assistant
   could write. Fix (`assistant/tools/saving.py`): a guide over
   `outbox.MAX_BYTES_PER_FILE` is a `ToolError` on either path; direct save adds to
-  `Plans/` only while `fieldguide.plans_usage()` is under `outbox.MAX_FILES` /
-  `MAX_TOTAL_BYTES`, and stages in the outbox past that; `fieldguide.save` opens
+  `Plans/` only while `fieldguide.plans_usage()` is under `saving.PLANS_MAX_FILES` /
+  `PLANS_MAX_TOTAL_BYTES` (2000 files / 512 MB), and stages in the outbox past that; `fieldguide.save` opens
   with `"x"`. Disclosure, README, the registry's write contract, `SECURITY.md` and
   `docs/assistant.md` now state the opt-in and its limits. Already true, now tested:
   a hostile title cannot leave `Plans/` (`_slugify`). Tests:

@@ -8,7 +8,8 @@ invariant is relaxed, precisely:
     Now:     no tool MODIFIES or DELETES anything. A tool may CREATE a new file,
              inside this outbox, subject to a quota — or, with
              `assistant_direct_save` on, a new field guide via `fieldguide.save`,
-             under the same size limit and a quota on `Plans/` (`tools/saving.py`).
+             under the same per-file limit and `Plans/`'s own, larger quota
+             (`tools/saving.py`).
 
 (The canonical wording of that contract is in `registry.py`.)
 

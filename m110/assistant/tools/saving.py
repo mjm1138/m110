@@ -11,16 +11,19 @@ field guide skips staging and lands in `Plans/` where the app already lists it.
 
 Direct save keeps the outbox's three guarantees (R-ASSISTANT-PLANNING-4), since
 it is the same promise made about a different folder: *a model in a loop can
-waste disk; it can't fill it*, and it can only add a file.
+waste disk; it can't fill it*, and it can only add a file. The numbers differ,
+because `Plans/` is where the user keeps their own guides.
 
 * **Size.** One guide is held to `outbox.MAX_BYTES_PER_FILE` on either path.
 * **Quota.** Direct save stops adding to `Plans/` once the folder holds
-  `outbox.MAX_FILES` files or `outbox.MAX_TOTAL_BYTES` (`_plans_has_room`). Past
+  `PLANS_MAX_FILES` files or `PLANS_MAX_TOTAL_BYTES` (`_plans_has_room`). Past
   that the guide is **staged instead**, under the outbox's own quota, so the
   user's request still lands somewhere and a looping model is bounded twice
   over. `Plans/` is the user's folder too, so the cap is on the folder as a
   whole: nothing here records which guides an assistant wrote, and a ledger
-  would be a file a tool modifies.
+  would be a file a tool modifies. That is also why the cap is its own pair of
+  constants, set far above the outbox's: the user's guides count toward it, and
+  it is there to stop a loop, not to be met in normal use.
 * **Create-only and contained.** `fieldguide.save` opens for exclusive create
   under a single-segment name it builds itself.
 """
@@ -35,17 +38,22 @@ from m110.assistant.store import require_store
 
 SETTING_DIRECT_SAVE = "assistant_direct_save"
 
+# The most `Plans/` may hold for direct save to keep adding to it (the folder as
+# a whole, the user's own guides included).
+PLANS_MAX_FILES = 2000
+PLANS_MAX_TOTAL_BYTES = 512 * 1024 * 1024
+
 
 def direct_save_enabled() -> bool:
     return bool(config.get_setting(SETTING_DIRECT_SAVE, False))
 
 
 def _plans_has_room(incoming: int) -> bool:
-    """Whether direct save may add `incoming` bytes to `Plans/`: the outbox's
-    count and total-size limits, applied to the folder as it stands."""
+    """Whether direct save may add `incoming` bytes to `Plans/`: the count
+    and total-size limits above, applied to the folder as it stands."""
     used = fieldguide.plans_usage()
-    return (used["files"] < outbox.MAX_FILES
-            and used["bytes"] + incoming <= outbox.MAX_TOTAL_BYTES)
+    return (used["files"] < PLANS_MAX_FILES
+            and used["bytes"] + incoming <= PLANS_MAX_TOTAL_BYTES)
 
 
 def _parse_day(text: str | None) -> date:
@@ -121,8 +129,8 @@ def save_field_guide(title: str, markdown: str, date: str | None = None) -> dict
             "chat instead.") from exc
     if full:
         note = (f"Staged as {path.name} instead of saved directly: the user's Plans "
-                f"folder already holds {outbox.MAX_FILES} files or "
-                f"{outbox.MAX_TOTAL_BYTES // (1024 * 1024)} MB, the most direct "
+                f"folder already holds {PLANS_MAX_FILES} files or "
+                f"{PLANS_MAX_TOTAL_BYTES // (1024 * 1024)} MB, the most direct "
                 "saving will add to. M110 will show them a prompt to accept it — "
                 "tell them, and that clearing out old plans turns direct saving "
                 "back on.")

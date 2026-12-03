@@ -216,9 +216,10 @@ consequence, not a stale one.
 
 If you'd rather skip the queue for plans, tick **Let the assistant save plans
 straight to `Plans/`** in Settings › Assistant. That only affects saved plans,
-and only ever creates new files. The same limits apply as in the queue: a plan can
-be at most 2 MB, and once your `Plans/` folder holds 200 files or 32 MB, new plans
-from the assistant wait in the queue again until you clear some out.
+and only ever creates new files. A plan can be at most 2 MB, as in the queue. There
+is also a ceiling you are unlikely to meet: once your `Plans/` folder holds 2000
+files or 512 MB, new plans from the assistant wait in the queue again until you
+clear some out.
 
 ---
 

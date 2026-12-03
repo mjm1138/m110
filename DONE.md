@@ -679,12 +679,17 @@ without the bound the documentation promised. One commit each; the findings are 
   `assistant_direct_save`); what it lacked was the outbox's guarantees and an honest
   disclosure. In `assistant/tools/saving.py`: a guide over `outbox.MAX_BYTES_PER_FILE`
   (bytes, not characters) is a `ToolError` on either path; `_plans_has_room` lets
-  direct save add to `Plans/` only under `outbox.MAX_FILES` /
-  `MAX_TOTAL_BYTES` (`fieldguide.plans_usage()`, read-only), and past that the guide
+  direct save add to `Plans/` only under `saving.PLANS_MAX_FILES` /
+  `PLANS_MAX_TOTAL_BYTES`, 2000 files / 512 MB (`fieldguide.plans_usage()`,
+  read-only), and past that the guide
   is **staged instead** with a message saying why. **Why the cap is on the whole
   folder:** nothing records which guides an assistant wrote, mtime is not provenance
   here, and a ledger would be a file a tool modifies, which the contract forbids.
-  **Why stage rather than refuse:** a user with 200 real plans should lose the
+  **Why its own constants:** the first cut reused the outbox's 200 files / 32 MB,
+  which a user's own plans could reach; the owner raised it in review so normal use
+  never meets it. The bound on a looping model is therefore 512 MB + the outbox's
+  32 MB. `plans_usage()` stats every file per save, which is fine at 2000.
+  **Why stage rather than refuse:** a user at the ceiling should lose the
   shortcut, not the feature, and the fallback is itself quota'd, so the bound holds.
   `fieldguide.save` opens with `"x"` and walks to the next numbered name on
   `FileExistsError`; that fixes the check-then-write for the app's Save and the

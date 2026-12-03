@@ -12,7 +12,8 @@ tool description points here:
     create-only, contained, quota'd), or, only when the user has turned
     `assistant_direct_save` on, `fieldguide.save` (a new guide in `Plans/` —
     create-only, a single-segment name, and under the outbox's per-file limit
-    and a quota on the folder: past it the guide is staged instead).
+    and the folder's own quota, `saving.PLANS_MAX_FILES` /
+    `PLANS_MAX_TOTAL_BYTES`: past it the guide is staged instead).
     A staged item changes the store only when the user accepts it in the app
     (`apply.py`, which nothing the server can reach imports).
 
