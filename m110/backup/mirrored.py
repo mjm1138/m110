@@ -25,6 +25,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .. import config
+from .contain import split_safe
 from .destination import parse_destination, store_backup_root, supports_hardlinks
 from .errors import BackupError, BackupDestinationError
 from .options import BackupOptions, SnapshotInfo, TIMESTAMP_FMT
@@ -309,27 +310,34 @@ def _expand_relpaths(snapshot_dir: Path, relpaths: list[str]) -> list[str]:
 def preview_restore(snapshot_dir: Path, relpaths: list[str], dest_dir: Path) -> dict:
     """Split the selected files into those that would be newly created vs. those
     that already exist at the target (and would be overwritten)."""
-    files = _expand_relpaths(Path(snapshot_dir), relpaths)
+    files, refused = split_safe(_expand_relpaths(Path(snapshot_dir), relpaths))
     creates, overwrites = [], []
     for rel in files:
         (overwrites if (Path(dest_dir) / rel).exists() else creates).append(rel)
-    return {"creates": creates, "overwrites": overwrites, "files": files}
+    return {"creates": creates, "overwrites": overwrites, "files": files,
+            "refused": refused}
 
 
 def restore(snapshot_dir: Path, relpaths: list[str], dest_dir: Path, *,
             overwrite: bool = False, should_cancel=None, progress=None) -> dict:
     """Byte-copy selected files out of a snapshot into `dest_dir`, preserving the
     relative tree. Existing files are skipped unless `overwrite=True`. `dest_dir`
-    may be a scratch folder (safe default) or `config.DATA_ROOT` (into the store)."""
+    may be a scratch folder (safe default) or `config.DATA_ROOT` (into the store).
+
+    The manifest is data read from the destination, so a path in it that is
+    absolute or climbs out with `..` is joined to neither folder: it would read
+    outside the snapshot *and* write outside `dest_dir`. Those are listed in
+    `refused` and the rest is restored (`contain`, R-BACKUP-PUBLISH-8)."""
     cancelled = should_cancel or (lambda: False)
     snapshot_dir = Path(snapshot_dir)
     dest_dir = Path(dest_dir)
-    files = _expand_relpaths(snapshot_dir, relpaths)
+    files, refused = split_safe(_expand_relpaths(snapshot_dir, relpaths))
     total = len(files)
     written, skipped = 0, 0
     for i, rel in enumerate(files, 1):
         if cancelled():
-            return {"cancelled": True, "written": written, "skipped": skipped}
+            return {"cancelled": True, "written": written, "skipped": skipped,
+                    "refused": refused}
         src = snapshot_dir / rel
         dst = dest_dir / rel
         if dst.exists() and not overwrite:
@@ -341,7 +349,8 @@ def restore(snapshot_dir: Path, relpaths: list[str], dest_dir: Path, *,
             written += 1
         if progress:
             progress(i, total)
-    return {"written": written, "skipped": skipped, "total": total}
+    return {"written": written, "skipped": skipped, "refused": refused,
+            "total": total}
 
 
 def delete_snapshot(snap: SnapshotInfo) -> None:

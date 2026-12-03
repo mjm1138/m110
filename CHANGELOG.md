@@ -10,6 +10,25 @@ changes a **user** would notice, per release.
 
 ## [Unreleased]
 
+### Security
+- **Restoring from a tampered backup could write files outside the folder you
+  chose.** A backup keeps a list of the files it holds, and Restore put each one
+  back at the path the list gave, without checking that the path stayed inside the
+  restore folder (or inside your library, when restoring into it). Someone able to
+  change the files at your backup destination, such as a shared network folder or
+  a cloud bucket whose keys other people hold, could have edited that list so that
+  a restore created files elsewhere on your computer, anywhere your account can
+  write. Replacing a file that already existed still needed your Yes at the
+  overwrite prompt; creating a new one did not. It took write access to the
+  destination *and* you restoring from that backup: a backup M110 wrote never
+  contains such a path, backing up was not affected, and we know of no case of
+  this being used. Restore now refuses any entry that is not a plain path inside
+  the restore folder, restores the rest, and tells you how many it refused. The
+  `restore.py` script inside a backup has the same check, but only in backups
+  written from this version on: a copy already at your destination is replaced the
+  next time you back up there. Details in
+  [`docs-archive/SECURITY_ASSESSMENT.md`](docs-archive/SECURITY_ASSESSMENT.md) §2.5.
+
 ### Changed
 - **The assistant now tells you where its suggestions go.** It used to say a
   proposed journal entry had to be pasted into Object Notes by hand, and that a

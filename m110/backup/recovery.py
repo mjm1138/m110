@@ -67,6 +67,18 @@ def object_path(sha):
     return os.path.join(HERE, "objects", sha[:2], sha[2:4], sha)
 
 
+def unsafe(rel):
+    """A manifest is a file on this drive, not something to trust: a path in it
+    that is absolute or climbs out with ".." would be written outside the
+    folder you asked for."""
+    if not isinstance(rel, str) or not rel or "\\x00" in rel:
+        return True
+    parts = rel.split("/")
+    if any(p in ("", ".", "..") for p in parts):
+        return True
+    return os.name == "nt" and any("\\\\" in p or ":" in p for p in parts)
+
+
 def main(argv):
     manifest_path = argv[0] if argv else os.path.join(HERE, "latest-manifest.json.gz")
     out_dir = argv[1] if len(argv) > 1 else os.path.join(os.getcwd(), "restored")
@@ -76,12 +88,17 @@ def main(argv):
         sys.exit("No manifest at %s — pass one from snapshots/" % manifest_path)
     files = load_manifest(manifest_path).get("files", {})
 
-    written = missing = 0
-    for rel in sorted(files):
+    written = missing = refused = 0
+    for rel in sorted(files, key=str):
+        if unsafe(rel):
+            print("REFUSED %r (not a path inside the restore folder)" % (rel,))
+            refused += 1
+            continue
         if prefix and not rel.startswith(prefix):
             continue
-        src = object_path(files[rel]["sha256"])
-        if not os.path.isfile(src):
+        sha = str(files[rel].get("sha256", ""))
+        src = object_path(sha)
+        if len(sha) != 64 or not sha.isalnum() or not os.path.isfile(src):
             print("MISSING %s" % rel)
             missing += 1
             continue
@@ -92,6 +109,10 @@ def main(argv):
         written += 1
 
     print("Restored %d file(s) to %s" % (written, out_dir))
+    if refused:
+        sys.exit("%d path(s) in this manifest pointed outside the restore folder and "
+                 "were not written - the manifest is damaged or was tampered with."
+                 % refused)
     if missing:
         sys.exit("%d file(s) had no stored object — this backup is incomplete." % missing)
 

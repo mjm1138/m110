@@ -1395,6 +1395,24 @@ dark from the 20 matching raw 30 s darks and calibrated with it.
 
 ## Backup & restore  *(→ ROADMAP item 10)*
 
+- [x] **Restore joined manifest paths to the target with no containment check** (done
+  — readability audit R-BACKUP-PUBLISH-8, 2026-12-03). `pooled.restore` and
+  `mirrored.restore` did `dst = dest_dir / rel` for every selected manifest key, and
+  the stdlib `restore.py` did `os.path.join(out_dir, *rel.split("/"))`. A manifest is
+  read from the destination (a shared folder, a bucket), so an absolute key replaced
+  the target and `../` climbed out of it: the zip-slip shape. `restore_into_store`
+  passes `config.DATA_ROOT`. Fix: `backup/contain.py` (`unsafe_rel`, `split_safe`,
+  `is_sha256`), applied before any join in both `restore`s and both
+  `preview_restore`s; refused keys come back as `refused`, the rest restores, and the
+  dialog reports the count. `restore.py` carries its own copy and exits non-zero.
+  Found alongside: `mirrored` used the same key as the *source* path (a read outside
+  the snapshot), and `pooled` joined the manifest's object name into the object key;
+  a non-SHA-256 name is now `missing`. The check is textual, not `resolve()`, so a
+  store with `Images/` behind a symlink still restores. Tests:
+  `test_backup_restore_containment.py`. SECURITY_ASSESSMENT §2.5 rewritten, §8 C8
+  closed. **Not changed:** a `restore.py` already at a destination is the old script
+  until the next backup there rewrites it.
+
 - [x] **Stopping a hung destination probe froze the GUI** (done — readability audit
   R-UI-DIALOGS-01, 2026-11-29). `_SlotPanel._stop_probe` was `drain_worker(...)`, an
   untimed `QThread.wait()`, and `_ProbeWorker` had no cancel; it ran from

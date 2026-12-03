@@ -635,6 +635,34 @@ so the fix is `wait()`-before-delete, not a test).
 
 ---
 
+## Readability audit — the three security-shaped Mediums *(2026-12-03, `claude/audit-security-fixes-d87e5d`)*
+
+Three places where data from outside the process was joined into a path, or written
+without the bound the documentation promised. One commit each; the findings are in
+`docs-archive/readability-2026-11/findings.json`, the security record in
+`docs-archive/SECURITY_ASSESSMENT.md` §2.4, §2.5 and §8 (C4, C5, C8).
+
+- **R-BACKUP-PUBLISH-8 — a restore never writes outside its target.** A snapshot's
+  manifest is read from the destination, so its keys are untrusted at the writer.
+  `backup/contain.py` holds the rule (`unsafe_rel`: a plain forward-slash relative
+  path, no empty / `.` / `..` segment, no NUL; on Windows no drive or backslash) and
+  `split_safe`; `mirrored.restore`, `pooled.restore` and both `preview_restore`s call
+  it on the expanded selection before any join. Refused keys are returned as
+  `refused` (also on a cancelled result) and the rest is restored: one bad key should
+  not cost someone the rest of a recovery. `RestoreDialog._on_restore_done` reports
+  the count. **Why textual and not `resolve()`:** a store can keep `Images/` on
+  another volume behind a symlink, and a resolve-based check would refuse to restore
+  into it; a restore writes only regular files, so no entry can plant a link for a
+  later one. The same key was the *source* path in `mirrored` (`snapshot_dir / rel`),
+  so the one check closes a read outside the snapshot too. `pooled` joined the
+  manifest's `sha256` into `objects/ab/cd/<sha>`; `contain.is_sha256` now gates it
+  and a bad name is `missing`. `recovery.RESTORE_SCRIPT` has its own `unsafe()`
+  (stdlib only, runs without M110), prints `REFUSED`, and exits non-zero after
+  restoring the rest; the script is a `'''` string, so its backslashes are doubled.
+  A destination keeps the old `restore.py` until the next backup rewrites it.
+
+---
+
 ## Readability audit — documentation-only fixes *(2026-11-29, `claude/audit-doc-fixes-d5a54c`)*
 
 Medium findings from `docs-archive/readability-2026-11/` where the doc was wrong

@@ -198,11 +198,49 @@ appropriate care for touching a file M110 doesn't own.
 
 ### 2.5 Restore
 
-`backup.py` reads a per-snapshot JSON manifest and **byte-copies** files from the
-snapshot dir. It does **not** extract tar/zip archives, so the classic "zip-slip"
-extraction traversal doesn't apply. *[2026-11: see §8 C8.]* `restore_dialog` already gates on a
-create-vs-overwrite preview. `discard_holding` already refuses to delete paths outside
-`Inbox/` (there's a regression test). ✅ These were built defensively.
+*Rewritten 2026-12-03 (R-BACKUP-PUBLISH-8). The 2026-07 text said restore
+"byte-copies files from the snapshot dir … so the classic zip-slip traversal doesn't
+apply". That described a single-module `backup.py` and was wrong about the shape: see
+§8 C8 for the gap as found.*
+
+Restore is the `backup/` package: two formats (`mirrored`, a hardlinked tree per
+snapshot; `pooled`, content-addressed objects plus a gzipped manifest), on a local
+folder or an `s3://` bucket. No tar/zip is extracted, but **each format restores by
+joining a manifest key to the target**, and a manifest is data read from the
+destination. That is the zip-slip shape, carried by the manifest instead of an
+archive, so the manifest is treated as untrusted input at the writer (the F1/F9
+lesson):
+
+- `backup/contain.py` is the rule: a key must be a plain forward-slash relative path
+  with no empty, `.` or `..` segment (and no drive or backslash on Windows).
+  `mirrored.restore`, `pooled.restore` and both `preview_restore`s split the selected
+  keys with it **before any join**; refused keys are returned as `refused`, never
+  written, and the restore dialog reports the count. The rest of the selection is
+  restored. `restore_into_store` (target `config.DATA_ROOT`) goes through the same
+  two functions.
+- In `mirrored`, the same key is also the *source* path under the snapshot dir, so
+  the check closes a read from outside the snapshot as well.
+- In `pooled`, the object name from the manifest is joined into the object key
+  (`objects/ab/cd/<sha>`); a name that is not 64 hex characters is reported as
+  `missing` rather than joined.
+- The stdlib `restore.py` that `recovery.py` writes into every pooled backup root
+  carries its own copy of the rule (it must run without M110), prints `REFUSED` per
+  key and exits non-zero. It is rewritten on each backup, so a destination holds the
+  old script until the next backup to it.
+- The check is on the key's text, not on `resolve()`. Deliberate: a store may keep
+  `Images/` on another volume behind a symlink, which a resolve-based check would
+  refuse, and a restore writes only regular files, so it cannot plant a link for a
+  later key to follow. A symlink the user already has inside the target is theirs.
+
+**Residual, by design:** a manifest can still name any path *inside* the target, so
+restoring a tampered backup into the store can replace store files (after the
+overwrite prompt) with the destination's content. That is what a restore is; the
+destination's integrity is the user's to protect. `Verify integrity` detects damaged
+objects, not a consistently rewritten manifest.
+
+`restore_dialog` gates on a create-vs-overwrite preview, and a restore into the store
+is version-gated (`backup/storegate.py`). `discard_holding` refuses to delete paths
+outside `Inbox/` (there's a regression test).
 
 ---
 
@@ -589,8 +627,11 @@ containment check**. An absolute key or a `../` key escapes. `restore_into_store
 targets `config.DATA_ROOT`. So this *is* the zip-slip shape, carried by the manifest
 rather than an archive. Under the trust table's "manifest trusted" assumption the gap
 is latent, but a shared NAS or a bucket with shared credentials widens who can write
-a manifest. **Known gap: R-BACKUP-PUBLISH-8.** The fix is F1's lesson, containment at
-the writer.
+a manifest. ~~Known gap: R-BACKUP-PUBLISH-8.~~ **Fixed 2026-12-03:** every manifest
+key is checked before it is joined (`backup/contain.py`) in both formats, the preview
+and `restore.py`; §2.5 is rewritten to describe the package. One more instance of the
+same shape, found while fixing: `mirrored` also used the key as the *source* path, and
+`pooled` joined the manifest's object name into the object key. Both closed.
 
 **C9 — F3 decompression-bomb ceiling (misstated; the FIXED status overstates it).**
 Pillow's default `MAX_IMAGE_PIXELS` is **89,478,485** (~89 MP). Pillow *warns* above
