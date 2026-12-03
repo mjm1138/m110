@@ -1639,7 +1639,8 @@ is a release blocker for 0.3.0-beta.1 except F8, which is one line.
   plan tools and `stackhammer.job_dir` (so `propose_stackhammer_preset`). No existing
   validator fitted: `a9335b2`'s check is slug-in-Library, and a capture target is a
   folder, not a slug. The apply side's `_preset_job_dir` name check let a bare `..`
-  through (`Path("..").name == ".."`); it now enumerates too. Tests:
+  through (`Path("..").name == ".."`); it now enumerates too, and refuses `.`/`..` as
+  a filter, which closes R-ASSISTANT-PLANNING-9 (Low) as well. Tests:
   `test_assistant_tools.py::test_plan_stack_resolves_the_target_by_enumeration`,
   `::test_plan_stack_refuses_names_that_are_not_a_capture_folder`,
   `test_assistant_stackhammer.py::test_the_target_is_a_capture_folder_name_never_a_path`,

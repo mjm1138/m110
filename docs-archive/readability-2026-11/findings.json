@@ -320,7 +320,15 @@
   {
    "id": "R-ASSISTANT-PLANNING-4",
    "title": "Direct-save path bypasses the outbox's quota and containment guarantees and contradicts the user-facing disclosure",
-   "status": "open",
+   "status": "fixed",
+   "resolution": {
+    "date": "2026-12-03",
+    "pr": 239,
+    "commits": [
+     "19fa97d"
+    ],
+    "note": "Per-file limit on both paths; direct save is capped on Plans/ as a whole (200 files / 32 MB) and stages in the outbox past that; fieldguide.save is exclusive-create. Disclosure and README name the setting."
+   },
    "dimension": "D12",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -576,7 +584,15 @@
   {
    "id": "R-BACKUP-PUBLISH-8",
    "title": "Restore joins manifest-supplied relative paths to the target without containment; SECURITY_ASSESSMENT §2.5 no longer describes the code",
-   "status": "open",
+   "status": "fixed",
+   "resolution": {
+    "date": "2026-12-03",
+    "pr": 239,
+    "commits": [
+     "7b6816c"
+    ],
+    "note": "Containment is a check on the key's text (backup/contain.py), not resolve(): a store may keep Images/ behind a symlink. Mirrored fixed the same way; also closed the mirrored source-path read and the pooled object-name join. A restore.py already at a destination is replaced on the next backup there."
+   },
    "dimension": "D12",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -1560,7 +1576,15 @@
   {
    "id": "R-X-3",
    "title": "plan_stack / plan_stackhammer join the model-supplied target into a path with no single-segment check, contradicting the 'resolve by enumeration' invariant",
-   "status": "open",
+   "status": "fixed",
+   "resolution": {
+    "date": "2026-12-03",
+    "pr": 239,
+    "commits": [
+     "4436ba2"
+    ],
+    "note": "Resolved by enumeration (config.capture_folders, tools/stacking.capture_folder). The apply side's name check let a bare '..' through; it enumerates now too."
+   },
    "dimension": "D12",
    "severity": "Medium",
    "reviewer_severity": "Medium",
@@ -1920,7 +1944,15 @@
   {
    "id": "R-ASSISTANT-PLANNING-9",
    "title": "_preset_job_dir's 'a name, never a path' check admits '..', so a crafted envelope can place a preset outside the Siril sandbox",
-   "status": "open",
+   "status": "fixed",
+   "resolution": {
+    "date": "2026-12-03",
+    "pr": 239,
+    "commits": [
+     "4436ba2"
+    ],
+    "note": "Fixed with R-X-3: _preset_job_dir refuses '.'/'..' as a filter and resolves the target by enumeration; the bare '..' cases are in test_apply_does_not_trust_the_envelope."
+   },
    "dimension": "D12",
    "severity": "Low",
    "reviewer_severity": "Low",
