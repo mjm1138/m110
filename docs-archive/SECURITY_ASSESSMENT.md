@@ -142,7 +142,7 @@ started it, running as the same user. This is the single most important structur
 fact about the feature and it keeps the whole layer out of "network-reachable
 surface".
 
-**Read tools resolve by enumeration, not by path.** *[2026-11: see §8 C4.]* Reviewed specifically because
+**Read tools resolve by enumeration, not by path.** *[2026-11: see §8 C4; true of the stacking tools since 2026-12-03.]* Reviewed specifically because
 model-supplied identifiers reaching a filesystem call is the obvious way this goes
 wrong, and it is consistently avoided:
 
@@ -152,6 +152,10 @@ wrong, and it is consistently avoided:
   (`derived.images_for`), never concatenating model input into a path.
 - `get_skill(id)` looks the id up in a list loaded from the package's own
   `skills/*/SKILL.md` glob.
+- `plan_stack` / `plan_stackhammer` / `propose_stackhammer_preset` *(added
+  2026-12-03, R-X-3)* match `target` against `config.capture_folders()` (the folders
+  directly under `Images/`) in `tools/stacking.capture_folder` before any path is
+  built from it, and `filter` against the enumerated job names.
 
 So there is no model-controlled arbitrary-file-read, which would otherwise be the
 highest-impact bug available here (it would exfiltrate to a third-party model in one
@@ -589,7 +593,16 @@ holding `lights/` or `siril/` go back to the model, and `plan_stackhammer` runs 
 binary's read-only subcommands on it. This is a bounded read of header facts, not
 arbitrary file contents, but it is the model-controlled path this section says does
 not exist. The filter argument *is* enumerated, and the apply side
-(`apply._preset_job_dir`) refuses such targets. **Known gap: R-X-3.**
+(`apply._preset_job_dir`) refuses such targets. ~~Known gap: R-X-3.~~ **Fixed
+2026-12-03:** `_resolve_dir` (so both plan tools and `job_dir`) first resolves the
+target by enumeration, `tools/stacking.capture_folder` over
+`config.capture_folders()`; anything that is not exactly the name of a folder under
+`Images/` is a `ToolError` before the filesystem is touched with it. Correction to
+the sentence above: the apply side refused a target with a separator in it, but
+`Path("..").name == ".."`, so a target or filter of exactly `..` passed its name
+check (reaching `<data root>/siril` or `Images/<target>/`, inside the store, and
+only if a folder was already there). `_preset_job_dir` now enumerates the target the
+same way and refuses `.`/`..` as a filter.
 
 **C5 — §2.4 "a tool may create a file only inside the outbox" (known gap).** The
 canonical write contract is now stated once, in `m110/assistant/registry.py`'s

@@ -1612,6 +1612,24 @@ dark from the 20 matching raw 30 s darks and calibrated with it.
 Open findings from the 2026-07-30 assessment refresh. Nothing rated above Low; none
 is a release blocker for 0.3.0-beta.1 except F8, which is one line.
 
+- [x] **`plan_stack` / `plan_stackhammer` joined the model-supplied target into a
+  path** (done — readability audit R-X-3, 2026-12-03). `_resolve_dir` passed `target`
+  to `config.siril_dir` / `lights_dir` / `target_dir`, plain `IMAGES_DIR / name`
+  joins: an absolute name replaced the store root and `..` walked out, so any folder
+  holding `lights/` or `siril/` was measured and its header facts returned to the
+  model (and `plan_stackhammer` ran the binary's read-only commands on it), against
+  SECURITY_ASSESSMENT §2.4's "read tools resolve by enumeration". Fix:
+  `config.capture_folders()` (the folders directly under `Images/`) and
+  `tools/stacking.capture_folder`, called first in `_resolve_dir`, which covers both
+  plan tools and `stackhammer.job_dir` (so `propose_stackhammer_preset`). No existing
+  validator fitted: `a9335b2`'s check is slug-in-Library, and a capture target is a
+  folder, not a slug. The apply side's `_preset_job_dir` name check let a bare `..`
+  through (`Path("..").name == ".."`); it now enumerates too. Tests:
+  `test_assistant_tools.py::test_plan_stack_resolves_the_target_by_enumeration`,
+  `::test_plan_stack_refuses_names_that_are_not_a_capture_folder`,
+  `test_assistant_stackhammer.py::test_the_target_is_a_capture_folder_name_never_a_path`,
+  two new `test_apply_does_not_trust_the_envelope` cases.
+
 - [x] **F8 — `uranometria` is installed from an unpinned git URL** (done 2026-11-23, `feature/pre-1.0-beta`: pinned to `3257dbc` everywhere it is installed). `.github/workflows/ci.yml:64`
   runs `pip install "uranometria @ git+https://github.com/devonjones/uranometria"`, which
   resolves to whatever is on the default branch at install time — no tag, no SHA, no hash.

@@ -298,6 +298,18 @@ def _apply(root: Path) -> None:
 
 # ── per-target content paths (Images/<target>/<sub>) ────────────────────────
 
+def capture_folders() -> list[str]:
+    """The capture targets that exist: the name of every folder directly under
+    `Images/`, sorted. The authority for turning a name from outside the process
+    (an assistant's argument, a proposal file) into a target: match it against
+    this list rather than joining it to `IMAGES_DIR`, where an absolute name
+    replaces the root and `..` walks out of it (R-X-3)."""
+    if not IMAGES_DIR.is_dir():
+        return []
+    return sorted(p.name for p in IMAGES_DIR.iterdir()
+                  if p.is_dir() and not is_hidden_name(p.name))
+
+
 def target_dir(name: str) -> Path:
     return IMAGES_DIR / name
 

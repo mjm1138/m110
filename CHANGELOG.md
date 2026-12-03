@@ -28,6 +28,22 @@ changes a **user** would notice, per release.
   written from this version on: a copy already at your destination is replaced the
   next time you back up there. Details in
   [`docs-archive/SECURITY_ASSESSMENT.md`](docs-archive/SECURITY_ASSESSMENT.md) §2.5.
+- **The assistant's stacking tools could be pointed at a folder outside your
+  library.** `plan_stack` and `plan_stackhammer` took the capture folder's name
+  from the assistant and used it as part of a path without checking it was one of
+  your capture folders. A name written as a full path, or one using `..`, reached
+  any folder on your computer that held a `lights` or `siril` subfolder. M110
+  would then read the FITS headers there and send the summary to the assistant,
+  and so to the AI model behind it: exposure lengths, capture dates, sensor
+  temperatures, filter names and frame counts, and the folder's name. Not the
+  images, and not any other kind of file. `plan_stackhammer` also ran Stackhammer's
+  read-only measuring commands on that folder. Nothing was written or changed.
+  This only applies if you have connected an assistant, and it would take the
+  assistant being misled, for instance by text planted in a file it read, into
+  asking for such a folder; we know of no case of it. Both tools, and the
+  Stackhammer preset proposal, now accept only the name of a folder that exists
+  under `Images/`. Details in
+  [`docs-archive/SECURITY_ASSESSMENT.md`](docs-archive/SECURITY_ASSESSMENT.md) §2.4.
 
 ### Changed
 - **The assistant now tells you where its suggestions go.** It used to say a

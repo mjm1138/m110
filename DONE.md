@@ -660,6 +660,20 @@ without the bound the documentation promised. One commit each; the findings are 
   (stdlib only, runs without M110), prints `REFUSED`, and exits non-zero after
   restoring the rest; the script is a `'''` string, so its backslashes are doubled.
   A destination keeps the old `restore.py` until the next backup rewrites it.
+- **R-X-3 — a stack target is a folder name, resolved by enumeration.**
+  `config.capture_folders()` lists the folders directly under `Images/` (hidden names
+  skipped); `assistant/tools/stacking.capture_folder` requires the model's `target`
+  to equal one of them and is the first line of `_resolve_dir`, which is the only
+  place `plan_stack`, `plan_stackhammer` and `stackhammer.job_dir`
+  (`propose_stackhammer_preset`) turn a target into a path. The refusal lists the
+  known folders, so a model that guessed wrong can recover; a very long bad name is
+  not echoed. **No existing validator fitted:** the pin/journal check from `a9335b2`
+  is "slug is in the Library", and a capture target is a folder, many-to-many with
+  objects. `apply._preset_job_dir`'s `Path(x).name == x` test passes for a bare `..`,
+  so it now enumerates the target as well and refuses `.`/`..` as a filter. The
+  tests build a real capture folder *outside* the store and reach it both ways
+  (absolute, and `os.path.relpath` from `Images/`), then assert the measurer and the
+  stand-in binary were never called.
 
 ---
 

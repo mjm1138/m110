@@ -187,8 +187,33 @@ def test_apply_refuses_while_a_stack_runs_in_the_folder(store):
     assert not sh.preset_path(job).exists()
 
 
+@pytest.mark.parametrize("tool, extra", [
+    ("plan_stackhammer", {}),
+    ("propose_stackhammer_preset",
+     {"settings": {"weight": "noise"}, "rationale": "A what-if."}),
+])
+@pytest.mark.parametrize("how", ["absolute", "dotdot"])
+def test_the_target_is_a_capture_folder_name_never_a_path(store, tool, extra, how):
+    """R-X-3: an absolute name replaces `Images/` in a plain join and `..` walks
+    out of it. A real job folder outside the store is never handed to the
+    binary, and no preset is staged for it."""
+    import os
+    root, _job, calls = store
+    outside = root.parent / "elsewhere" / "Private"
+    (outside / "siril" / "lights").mkdir(parents=True)
+    (outside / "siril" / "lights" / "Light_0001.fit").write_text("fit")
+    name = str(outside) if how == "absolute" else os.path.relpath(outside,
+                                                                  config.IMAGES_DIR)
+    with pytest.raises(registry.ToolError, match="No capture folder"):
+        call(tool, target=name, **extra)
+    assert calls() == []
+    assert outbox.count() == 0
+
+
 @pytest.mark.parametrize("payload", [
     {"target": "../../etc", "settings": {"weight": "noise"}},
+    {"target": "..", "settings": {"weight": "noise"}},
+    {"target": "M51", "filter": "..", "settings": {"weight": "noise"}},
     {"target": "M51", "filter": "../..", "settings": {"weight": "noise"}},
     {"target": "M51", "settings": {}},
     {"target": "M51", "settings": {"weight": ["noise"]}},
