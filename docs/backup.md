@@ -218,6 +218,9 @@ different schedules and keep different numbers of backups.
 by date — from either your local drive or the cloud, if you use both — choose
 specific files or the whole tree, and either **extract to a folder** (safe default)
 or restore **into your library** (with a conflict preview and confirmation first).
+A restore only ever writes inside the folder you chose: if a backup's file list has
+been damaged or altered so that an entry points somewhere else, that entry is left
+out and M110 tells you how many were.
 There's also a **Verify integrity** action that re-checks a backup against its
 recorded checksums. For a cloud backup, verifying checks that every file is present
 and the right size rather than re-reading all of it — a full re-check would mean

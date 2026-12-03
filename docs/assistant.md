@@ -12,7 +12,7 @@ on your machine and reads your files directly.
 
 > 🔒 **The assistant cannot change your library.** Every tool below is read-only
 > except that saving a plan and proposing a change can *create* a new file in a
-> staging area you approve. There is no path by which an assistant edits or deletes anything you
+> staging area you approve (or, if you turn that on, a new plan in `Plans/`). There is no path by which an assistant edits or deletes anything you
 > made. [More on this below](#what-it-can-and-cant-do).
 
 ## Contents
@@ -216,7 +216,10 @@ consequence, not a stale one.
 
 If you'd rather skip the queue for plans, tick **Let the assistant save plans
 straight to `Plans/`** in Settings › Assistant. That only affects saved plans,
-and only ever creates new files.
+and only ever creates new files. A plan can be at most 2 MB, as in the queue. There
+is also a ceiling you are unlikely to meet: once your `Plans/` folder holds 2000
+files or 512 MB, new plans from the assistant wait in the queue again until you
+clear some out.
 
 ---
 

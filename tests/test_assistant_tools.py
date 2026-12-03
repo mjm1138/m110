@@ -694,6 +694,39 @@ def test_plan_stack_proposes_settings_and_leaks_no_absolute_path(captured):
     assert str(Path.home()) not in blob
 
 
+def _outside_capture(root, target):
+    """A folder OUTSIDE the store that looks exactly like a capture folder (real
+    lights), and the two ways a name could reach it: absolute, and `..`."""
+    import os
+    import shutil
+    outside = root.parent / "elsewhere" / "Private Target"
+    shutil.copytree(config.target_dir(target), outside)
+    return outside, [str(outside), os.path.relpath(outside, config.IMAGES_DIR)]
+
+
+@pytest.mark.parametrize("how", [0, 1])
+def test_plan_stack_resolves_the_target_by_enumeration(captured, monkeypatch, how):
+    """R-X-3: the target names a folder under Images/, it is never a path. A
+    folder outside the store is not measured and nothing of it is reported."""
+    from m110 import stacking
+    root, _slug, target = captured
+    outside, names = _outside_capture(root, target)
+    monkeypatch.setattr(stacking, "build_plan",
+                        lambda *a, **k: pytest.fail("measured a folder"))
+    with pytest.raises(registry.ToolError) as exc:
+        call("plan_stack", target=names[how])
+    assert "Known capture folders" in str(exc.value) and target in str(exc.value)
+    assert "n_frames" not in str(exc.value)
+
+
+@pytest.mark.parametrize("name", ["..", ".", "", "../Images/{t}", "{t}/", "{t}/lights",
+                                  "{t}/../{t}", ".m110_internal_data"])
+def test_plan_stack_refuses_names_that_are_not_a_capture_folder(captured, name):
+    _root, _slug, target = captured
+    with pytest.raises(registry.ToolError, match="No capture folder"):
+        call("plan_stack", target=name.format(t=target))
+
+
 def test_plan_stack_summarises_per_frame_arrays_instead_of_shipping_them(captured):
     """`temps` carries one float per frame — ~900 numbers on a mosaic, the largest
     thing in the payload and pure noise beside the range it collapses to."""

@@ -299,6 +299,10 @@ class RestoreDialog(QDialog):
                else ".")
             + (f"\n\n{len(res['missing'])} file(s) weren't in the backup and "
                "couldn't be restored." if res.get("missing") else "")
+            + (f"\n\n{len(res['refused'])} entry(ies) in this backup named a location "
+               "outside the restore folder and were not written. The backup's file "
+               "list is damaged or has been altered; treat it with care."
+               if res.get("refused") else "")
             + ("\n\nThis backup came from an earlier version of M110, so the restored "
                "files were moved to where this version keeps them."
                if res.get("migrated") else ""))

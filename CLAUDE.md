@@ -119,7 +119,7 @@ DONE.md's archived reference — grep the module name there.
 
 | Module | Role |
 |---|---|
-| `config.py` | data-root resolution + bootstrap/seed, per-target path helpers, settings, Seestar mount detection (`VOLUMES_DIR`), `FIT_EXTS`/`is_fits_file`, `rejected_dir`, `SANDBOX_LINKED_INPUTS`/`SANDBOX_DIRNAMES` (the one registry of workflow sandboxes), `SANDBOX_SCRATCH` (tool scratch: not archived, not backed up) |
+| `config.py` | data-root resolution + bootstrap/seed, per-target path helpers, `capture_folders()` (resolve an outside-supplied target by enumeration, never by joining it), settings, Seestar mount detection (`VOLUMES_DIR`), `FIT_EXTS`/`is_fits_file`, `rejected_dir`, `SANDBOX_LINKED_INPUTS`/`SANDBOX_DIRNAMES` (the one registry of workflow sandboxes), `SANDBOX_SCRATCH` (tool scratch: not archived, not backed up) |
 | `migrate.py` | in-place idempotent store migration (two-axis layout; v5 marks the retired `priorities.toml` as unread) |
 | `catalog.py` | Library (`library.toml`) vs bundled reference/catalog lists; add/remove/enrich entries; `season_from_ra`; `object_identifiers`; Simbad via optional astroquery (`OnlineLookupError`) |
 | `derived.py` | read generated rollups (`derived/*.json`) |
@@ -146,7 +146,7 @@ DONE.md's archived reference — grep the module name there.
 | `running_app.py` | the GUI's record of itself (`~/.m110/running.json`: pid, data root, its own `m110-stack` argv) so the assistant names the running app's install (`stacker`, `shell_command`: `~`-for-home + `shlex.quote`) |
 | `media.py` | recursive non-catalog media listing, poster resolution, sidecar cleanup |
 | `webexport.py` | size-budgeted PNG/JPEG export for sharing |
-| `backup/` | snapshot engine: `destination` (folder or `s3://`), `backends/` (local, memory, S3), `mirrored` + `pooled` formats, `scope` (denylist + `essentials` tier), `slots` (Local + Cloud, each its own settings; `update_slot` is the writer), `retention` (24h-grace GC), `probe`, `schedule` (per slot), `recovery`; façade in `__init__` |
+| `backup/` | snapshot engine: `destination` (folder or `s3://`), `backends/` (local, memory, S3), `mirrored` + `pooled` formats, `scope` (denylist + `essentials` tier), `slots` (Local + Cloud, each its own settings; `update_slot` is the writer), `retention` (24h-grace GC), `probe`, `schedule` (per slot), `recovery`, `contain` (a manifest path is untrusted: checked before a restore joins it); façade in `__init__` |
 | `planning.py` | twilight (memoized), `observability`, `night_track`, `plan_night`, `sequence_plan`, moon impact (topocentric AltAz) |
 | `fieldguide.py` | printable observing plan markdown; saved under `Plans/`; Start · Duration · End (`time_cells`) and a saved guide's span read back (`guide_span`) |
 | `planning_config.py` | site profiles (`profiles/*.toml`), glow layer, `DEVICE_PRESETS`, active-profile selection, the **active telescope** (`active_device_key`/`set_active_device`, `device_for` = preset + `devices.toml` planning overrides; `load_device()` resolves to it), `geocode` |

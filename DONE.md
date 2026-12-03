@@ -635,6 +635,71 @@ so the fix is `wait()`-before-delete, not a test).
 
 ---
 
+## Readability audit — the three security-shaped Mediums *(2026-12-03, `claude/audit-security-fixes-d87e5d`)*
+
+Three places where data from outside the process was joined into a path, or written
+without the bound the documentation promised. One commit each; the findings are in
+`docs-archive/readability-2026-11/findings.json`, the security record in
+`docs-archive/SECURITY_ASSESSMENT.md` §2.4, §2.5 and §8 (C4, C5, C8).
+
+- **R-BACKUP-PUBLISH-8 — a restore never writes outside its target.** A snapshot's
+  manifest is read from the destination, so its keys are untrusted at the writer.
+  `backup/contain.py` holds the rule (`unsafe_rel`: a plain forward-slash relative
+  path, no empty / `.` / `..` segment, no NUL; on Windows no drive or backslash) and
+  `split_safe`; `mirrored.restore`, `pooled.restore` and both `preview_restore`s call
+  it on the expanded selection before any join. Refused keys are returned as
+  `refused` (also on a cancelled result) and the rest is restored: one bad key should
+  not cost someone the rest of a recovery. `RestoreDialog._on_restore_done` reports
+  the count. **Why textual and not `resolve()`:** a store can keep `Images/` on
+  another volume behind a symlink, and a resolve-based check would refuse to restore
+  into it; a restore writes only regular files, so no entry can plant a link for a
+  later one. The same key was the *source* path in `mirrored` (`snapshot_dir / rel`),
+  so the one check closes a read outside the snapshot too. `pooled` joined the
+  manifest's `sha256` into `objects/ab/cd/<sha>`; `contain.is_sha256` now gates it
+  and a bad name is `missing`. `recovery.RESTORE_SCRIPT` has its own `unsafe()`
+  (stdlib only, runs without M110), prints `REFUSED`, and exits non-zero after
+  restoring the rest; the script is a `'''` string, so its backslashes are doubled.
+  A destination keeps the old `restore.py` until the next backup rewrites it.
+- **R-X-3 — a stack target is a folder name, resolved by enumeration.**
+  `config.capture_folders()` lists the folders directly under `Images/` (hidden names
+  skipped); `assistant/tools/stacking.capture_folder` requires the model's `target`
+  to equal one of them and is the first line of `_resolve_dir`, which is the only
+  place `plan_stack`, `plan_stackhammer` and `stackhammer.job_dir`
+  (`propose_stackhammer_preset`) turn a target into a path. The refusal lists the
+  known folders, so a model that guessed wrong can recover; a very long bad name is
+  not echoed. **No existing validator fitted:** the pin/journal check from `a9335b2`
+  is "slug is in the Library", and a capture target is a folder, many-to-many with
+  objects. `apply._preset_job_dir`'s `Path(x).name == x` test passes for a bare `..`,
+  so it now enumerates the target as well and refuses `.`/`..` as a filter. The
+  tests build a real capture folder *outside* the store and reach it both ways
+  (absolute, and `os.path.relpath` from `Images/`), then assert the measurer and the
+  stand-in binary were never called.
+- **R-ASSISTANT-PLANNING-4 — direct save is bounded like the outbox.** The registry's
+  write contract already named the second writer (`fieldguide.save`, under
+  `assistant_direct_save`); what it lacked was the outbox's guarantees and an honest
+  disclosure. In `assistant/tools/saving.py`: a guide over `outbox.MAX_BYTES_PER_FILE`
+  (bytes, not characters) is a `ToolError` on either path; `_plans_has_room` lets
+  direct save add to `Plans/` only under `saving.PLANS_MAX_FILES` /
+  `PLANS_MAX_TOTAL_BYTES`, 2000 files / 512 MB (`fieldguide.plans_usage()`,
+  read-only), and past that the guide
+  is **staged instead** with a message saying why. **Why the cap is on the whole
+  folder:** nothing records which guides an assistant wrote, mtime is not provenance
+  here, and a ledger would be a file a tool modifies, which the contract forbids.
+  **Why its own constants:** the first cut reused the outbox's 200 files / 32 MB,
+  which a user's own plans could reach; the owner raised it in review so normal use
+  never meets it. The bound on a looping model is therefore 512 MB + the outbox's
+  32 MB. `plans_usage()` stats every file per save, which is fine at 2000.
+  **Why stage rather than refuse:** a user at the ceiling should lose the
+  shortcut, not the feature, and the fallback is itself quota'd, so the bound holds.
+  `fieldguide.save` opens with `"x"` and walks to the next numbered name on
+  `FileExistsError`; that fixes the check-then-write for the app's Save and the
+  accept path as well, and a dangling symlink at the name is no longer written
+  through. `client_config.DISCLOSURE` and `outbox.README` name the setting by its
+  label; an existing store keeps its old README (written once, and rewriting it would
+  be a modification). An `OutboxError` from this tool is now a `ToolError`.
+
+---
+
 ## Readability audit — documentation-only fixes *(2026-11-29, `claude/audit-doc-fixes-d5a54c`)*
 
 Medium findings from `docs-archive/readability-2026-11/` where the doc was wrong

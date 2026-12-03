@@ -36,6 +36,7 @@ from pathlib import Path
 from .. import config
 from . import recovery
 from .backends import LocalBackend, backend_for
+from .contain import is_sha256, split_safe
 from .destination import backup_root_key, parse_destination, store_backup_root
 from .errors import BackupDestinationError, BackupError
 from .hashcache import HashCache, hash_file
@@ -568,11 +569,14 @@ def _expand_relpaths(ref, relpaths: list[str]) -> list[str]:
 
 
 def preview_restore(ref, relpaths: list[str], dest_dir: Path) -> dict:
-    files = _expand_relpaths(ref, relpaths)
+    """`refused` lists manifest paths that would land outside `dest_dir`; they
+    are in neither other list, and `restore` will not write them."""
+    files, refused = split_safe(_expand_relpaths(ref, relpaths))
     creates, overwrites = [], []
     for rel in files:
         (overwrites if (Path(dest_dir) / rel).exists() else creates).append(rel)
-    return {"creates": creates, "overwrites": overwrites, "files": files}
+    return {"creates": creates, "overwrites": overwrites, "files": files,
+            "refused": refused}
 
 
 def restore(ref, relpaths: list[str], dest_dir: Path, *, overwrite: bool = False,
@@ -580,7 +584,13 @@ def restore(ref, relpaths: list[str], dest_dir: Path, *, overwrite: bool = False
     """Restore `relpaths` (files or folders) from one snapshot into `dest_dir`.
     `skipped` counts files left alone because they exist; `missing` lists files
     whose object isn't in the backup. An unreadable manifest or object raises
-    (`BackupDestinationError`) rather than reading as absent (R-BACKUP-PUBLISH-6)."""
+    (`BackupDestinationError`) rather than reading as absent (R-BACKUP-PUBLISH-6).
+
+    The manifest is data read from the destination, so its paths are checked
+    before anything is written (`contain`, R-BACKUP-PUBLISH-8): one that is
+    absolute or climbs out with `..` is never joined to `dest_dir`; it is listed
+    in `refused` and the rest of the restore goes ahead. An entry whose object
+    name isn't a SHA-256 is `missing`: it names nothing in the pool."""
     cancelled = should_cancel or (lambda: False)
     manifest = read_manifest(ref)
     if manifest is None:
@@ -588,20 +598,26 @@ def restore(ref, relpaths: list[str], dest_dir: Path, *, overwrite: bool = False
     meta_by_rel = manifest.get("files", {})
     backend, _key = _resolve(ref)
     dest_dir = Path(dest_dir)
-    files = _expand_relpaths(ref, relpaths)
+    files, refused = split_safe(_expand_relpaths(ref, relpaths))
     total = len(files)
     written = skipped = 0
     missing: list[str] = []
     for i, rel in enumerate(files, 1):
         if cancelled():
             return {"cancelled": True, "written": written, "skipped": skipped,
-                    "missing": missing}
+                    "missing": missing, "refused": refused}
         dst = dest_dir / rel
         if dst.exists() and not overwrite:
             skipped += 1
         else:
             meta = meta_by_rel.get(rel, {})
-            key = object_key(meta.get("sha256", ""))
+            sha = meta.get("sha256", "")
+            if not is_sha256(sha):
+                missing.append(rel)           # no such object can exist in the pool
+                if progress:
+                    progress(i, total)
+                continue
+            key = object_key(sha)
             try:
                 backend.get_file(key, dst)
             except _ABSENT:
@@ -624,4 +640,5 @@ def restore(ref, relpaths: list[str], dest_dir: Path, *, overwrite: bool = False
             written += 1
         if progress:
             progress(i, total)
-    return {"written": written, "skipped": skipped, "missing": missing, "total": total}
+    return {"written": written, "skipped": skipped, "missing": missing,
+            "refused": refused, "total": total}

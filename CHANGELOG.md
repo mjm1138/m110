@@ -10,6 +10,59 @@ changes a **user** would notice, per release.
 
 ## [Unreleased]
 
+### Security
+- **Restoring from a tampered backup could write files outside the folder you
+  chose.** A backup keeps a list of the files it holds, and Restore put each one
+  back at the path the list gave, without checking that the path stayed inside the
+  restore folder (or inside your library, when restoring into it). Someone able to
+  change the files at your backup destination, such as a shared network folder or
+  a cloud bucket whose keys other people hold, could have edited that list so that
+  a restore created files elsewhere on your computer, anywhere your account can
+  write. Replacing a file that already existed still needed your Yes at the
+  overwrite prompt; creating a new one did not. It took write access to the
+  destination *and* you restoring from that backup: a backup M110 wrote never
+  contains such a path, backing up was not affected, and we know of no case of
+  this being used. Restore now refuses any entry that is not a plain path inside
+  the restore folder, restores the rest, and tells you how many it refused. The
+  `restore.py` script inside a backup has the same check, but only in backups
+  written from this version on: a copy already at your destination is replaced the
+  next time you back up there. Details in
+  [`docs-archive/SECURITY_ASSESSMENT.md`](docs-archive/SECURITY_ASSESSMENT.md) §2.5.
+- **The assistant's stacking tools could be pointed at a folder outside your
+  library.** `plan_stack` and `plan_stackhammer` took the capture folder's name
+  from the assistant and used it as part of a path without checking it was one of
+  your capture folders. A name written as a full path, or one using `..`, reached
+  any folder on your computer that held a `lights` or `siril` subfolder. M110
+  would then read the FITS headers there and send the summary to the assistant,
+  and so to the AI model behind it: exposure lengths, capture dates, sensor
+  temperatures, filter names and frame counts, and the folder's name. Not the
+  images, and not any other kind of file. `plan_stackhammer` also ran Stackhammer's
+  read-only measuring commands on that folder. Nothing was written or changed.
+  This only applies if you have connected an assistant, and it would take the
+  assistant being misled, for instance by text planted in a file it read, into
+  asking for such a folder; we know of no case of it. Both tools, and the
+  Stackhammer preset proposal, now accept only the name of a folder that exists
+  under `Images/`. Details in
+  [`docs-archive/SECURITY_ASSESSMENT.md`](docs-archive/SECURITY_ASSESSMENT.md) §2.4.
+- **With "save plans straight to Plans/" on, the assistant's saves had no size
+  or count limit, and M110 told you they couldn't happen.** Plans the assistant
+  saves normally wait in a staging folder that is limited to 200 items, 2 MB each
+  and 32 MB in all, so a misbehaving assistant can waste a little disk but not fill
+  it. With the direct-save setting ticked (it is off by default), saves went into
+  your `Plans/` folder with none of those limits, so an assistant stuck in a loop
+  could have added plan files of any size until the disk was full. It could only
+  ever add new files there: nothing could be changed, replaced or deleted, and
+  with the setting off nothing was affected. The message shown when you connect an
+  assistant, and the note in the staging folder, also said the staging folder was
+  the only place the assistant could write, which was not true once you ticked the
+  setting. Now a saved plan is limited to 2 MB either way, and direct saving stops
+  adding to `Plans/` once the folder holds 2000 files or 512 MB; after that a plan
+  waits for you in the review prompt as usual. That ceiling is set high on purpose,
+  because your own plans count toward it: you should never meet it in normal use,
+  and the most a looping assistant can now add is about half a gigabyte. Both
+  messages now mention the setting. Details in
+  [`docs-archive/SECURITY_ASSESSMENT.md`](docs-archive/SECURITY_ASSESSMENT.md) §2.4.
+
 ### Changed
 - **The assistant now tells you where its suggestions go.** It used to say a
   proposed journal entry had to be pasted into Object Notes by hand, and that a

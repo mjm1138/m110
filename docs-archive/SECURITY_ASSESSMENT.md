@@ -142,7 +142,7 @@ started it, running as the same user. This is the single most important structur
 fact about the feature and it keeps the whole layer out of "network-reachable
 surface".
 
-**Read tools resolve by enumeration, not by path.** *[2026-11: see §8 C4.]* Reviewed specifically because
+**Read tools resolve by enumeration, not by path.** *[2026-11: see §8 C4; true of the stacking tools since 2026-12-03.]* Reviewed specifically because
 model-supplied identifiers reaching a filesystem call is the obvious way this goes
 wrong, and it is consistently avoided:
 
@@ -152,6 +152,10 @@ wrong, and it is consistently avoided:
   (`derived.images_for`), never concatenating model input into a path.
 - `get_skill(id)` looks the id up in a list loaded from the package's own
   `skills/*/SKILL.md` glob.
+- `plan_stack` / `plan_stackhammer` / `propose_stackhammer_preset` *(added
+  2026-12-03, R-X-3)* match `target` against `config.capture_folders()` (the folders
+  directly under `Images/`) in `tools/stacking.capture_folder` before any path is
+  built from it, and `filter` against the enumerated job names.
 
 So there is no model-controlled arbitrary-file-read, which would otherwise be the
 highest-impact bug available here (it would exfiltrate to a third-party model in one
@@ -159,7 +163,7 @@ step). ✅ built defensively.
 
 **The write boundary.** M0 was strictly read-only; M0.5 relaxed it precisely: no tool
 modifies or deletes anything, and a tool may **create** a file only inside
-`.m110_internal_data/assistant/outbox`. *[2026-11: see §8 C5.]* `outbox._resolved_within` resolves **then**
+`.m110_internal_data/assistant/outbox`. *[2026-11: see §8 C5 for the one opt-in second path, `assistant_direct_save`, bounded since 2026-12-03 by its own, larger quota.]* `outbox._resolved_within` resolves **then**
 checks containment (the correct order — checking first is how symlink escapes get
 through), `safe_name` discards any directory part rather than resolving it, and quotas
 (200 files / 2 MB each / 32 MB total) bound a looping model. Nothing in the outbox is
@@ -198,11 +202,49 @@ appropriate care for touching a file M110 doesn't own.
 
 ### 2.5 Restore
 
-`backup.py` reads a per-snapshot JSON manifest and **byte-copies** files from the
-snapshot dir. It does **not** extract tar/zip archives, so the classic "zip-slip"
-extraction traversal doesn't apply. *[2026-11: see §8 C8.]* `restore_dialog` already gates on a
-create-vs-overwrite preview. `discard_holding` already refuses to delete paths outside
-`Inbox/` (there's a regression test). ✅ These were built defensively.
+*Rewritten 2026-12-03 (R-BACKUP-PUBLISH-8). The 2026-07 text said restore
+"byte-copies files from the snapshot dir … so the classic zip-slip traversal doesn't
+apply". That described a single-module `backup.py` and was wrong about the shape: see
+§8 C8 for the gap as found.*
+
+Restore is the `backup/` package: two formats (`mirrored`, a hardlinked tree per
+snapshot; `pooled`, content-addressed objects plus a gzipped manifest), on a local
+folder or an `s3://` bucket. No tar/zip is extracted, but **each format restores by
+joining a manifest key to the target**, and a manifest is data read from the
+destination. That is the zip-slip shape, carried by the manifest instead of an
+archive, so the manifest is treated as untrusted input at the writer (the F1/F9
+lesson):
+
+- `backup/contain.py` is the rule: a key must be a plain forward-slash relative path
+  with no empty, `.` or `..` segment (and no drive or backslash on Windows).
+  `mirrored.restore`, `pooled.restore` and both `preview_restore`s split the selected
+  keys with it **before any join**; refused keys are returned as `refused`, never
+  written, and the restore dialog reports the count. The rest of the selection is
+  restored. `restore_into_store` (target `config.DATA_ROOT`) goes through the same
+  two functions.
+- In `mirrored`, the same key is also the *source* path under the snapshot dir, so
+  the check closes a read from outside the snapshot as well.
+- In `pooled`, the object name from the manifest is joined into the object key
+  (`objects/ab/cd/<sha>`); a name that is not 64 hex characters is reported as
+  `missing` rather than joined.
+- The stdlib `restore.py` that `recovery.py` writes into every pooled backup root
+  carries its own copy of the rule (it must run without M110), prints `REFUSED` per
+  key and exits non-zero. It is rewritten on each backup, so a destination holds the
+  old script until the next backup to it.
+- The check is on the key's text, not on `resolve()`. Deliberate: a store may keep
+  `Images/` on another volume behind a symlink, which a resolve-based check would
+  refuse, and a restore writes only regular files, so it cannot plant a link for a
+  later key to follow. A symlink the user already has inside the target is theirs.
+
+**Residual, by design:** a manifest can still name any path *inside* the target, so
+restoring a tampered backup into the store can replace store files (after the
+overwrite prompt) with the destination's content. That is what a restore is; the
+destination's integrity is the user's to protect. `Verify integrity` detects damaged
+objects, not a consistently rewritten manifest.
+
+`restore_dialog` gates on a create-vs-overwrite preview, and a restore into the store
+is version-gated (`backup/storegate.py`). `discard_holding` refuses to delete paths
+outside `Inbox/` (there's a regression test).
 
 ---
 
@@ -551,7 +593,16 @@ holding `lights/` or `siril/` go back to the model, and `plan_stackhammer` runs 
 binary's read-only subcommands on it. This is a bounded read of header facts, not
 arbitrary file contents, but it is the model-controlled path this section says does
 not exist. The filter argument *is* enumerated, and the apply side
-(`apply._preset_job_dir`) refuses such targets. **Known gap: R-X-3.**
+(`apply._preset_job_dir`) refuses such targets. ~~Known gap: R-X-3.~~ **Fixed
+2026-12-03:** `_resolve_dir` (so both plan tools and `job_dir`) first resolves the
+target by enumeration, `tools/stacking.capture_folder` over
+`config.capture_folders()`; anything that is not exactly the name of a folder under
+`Images/` is a `ToolError` before the filesystem is touched with it. Correction to
+the sentence above: the apply side refused a target with a separator in it, but
+`Path("..").name == ".."`, so a target or filter of exactly `..` passed its name
+check (reaching `<data root>/siril` or `Images/<target>/`, inside the store, and
+only if a folder was already there). `_preset_job_dir` now enumerates the target the
+same way and refuses `.`/`..` as a filter.
 
 **C5 — §2.4 "a tool may create a file only inside the outbox" (known gap).** The
 canonical write contract is now stated once, in `m110/assistant/registry.py`'s
@@ -560,9 +611,37 @@ on (off by default), `save_field_guide` writes straight into `Plans/` via
 `fieldguide.save`. Still create-only (a name clash gets a numbered name), but it
 bypasses the outbox's quotas and exclusive create (`fieldguide.save` checks
 `exists()`, then writes). The outbox README and the connect disclosure
-(`client_config.DISCLOSURE`) still say the outbox is the only place. **Known gap:
-R-ASSISTANT-PLANNING-4.** The §2.4 test layers sanction exactly this one call
+(`client_config.DISCLOSURE`) still say the outbox is the only place. ~~Known gap:
+R-ASSISTANT-PLANNING-4.~~ The §2.4 test layers sanction exactly this one call
 (`SANCTIONED_WRITES` in `tests/test_assistant_registry.py`).
+
+**Fixed 2026-12-03.** The second path now carries the outbox's guarantees
+(`assistant/tools/saving.py`):
+- *Size:* one guide is held to `outbox.MAX_BYTES_PER_FILE` (2 MB, counted in bytes)
+  on either path.
+- *Quota:* direct save adds to `Plans/` only while the folder holds fewer than
+  `saving.PLANS_MAX_FILES` (2000) files and would stay within
+  `saving.PLANS_MAX_TOTAL_BYTES` (512 MB). Past that the guide is **staged in the outbox instead**, under the
+  outbox's own quota, and past *that* refused. So the bound on what a looping model
+  can add is the two quotas together, and the user's request still lands somewhere.
+  The cap is on the folder as a whole, the user's own guides included: nothing
+  records which guides an assistant wrote, and a ledger would be a file a tool
+  modifies. Because the user's guides count, the folder has its own constants
+  rather than the outbox's 200 / 32 MB, set where normal use never reaches them
+  (owner's call, PR 239 review). The trade is the size of the bound: a looping
+  model can add up to 512 MB to `Plans/` plus the outbox's 32 MB, bounded but no
+  longer small. A user who keeps more than 2000 plans gets staging back.
+- *Create-only:* `fieldguide.save` now opens for exclusive create and takes the next
+  numbered name on a clash, so a name that appears between check and write, or a
+  symlink at that name (which `exists()` reads as absent when dangling), is never
+  written through. This also covers the app's own Save and the accept path.
+- *Containment* was already there and is now tested: the file name is one segment
+  built from the parsed date and `_slugify`'s `[a-z0-9-]`.
+- *Disclosure:* `client_config.DISCLOSURE` and the outbox README name the setting.
+  An existing store keeps the README it already has (it is written once, and
+  rewriting it would be a tool modifying a file).
+A full outbox on this tool is now a `ToolError` the model can relay, not an
+unhandled `OutboxError`.
 
 **C6 — §2.4 allowlist counts (stale).** `SAFE_WRITE_ACTIONS` now lists **seven**
 actions. `apply._HANDLERS` handles **five**: `set_weights`, `set_pins`,
@@ -589,8 +668,11 @@ containment check**. An absolute key or a `../` key escapes. `restore_into_store
 targets `config.DATA_ROOT`. So this *is* the zip-slip shape, carried by the manifest
 rather than an archive. Under the trust table's "manifest trusted" assumption the gap
 is latent, but a shared NAS or a bucket with shared credentials widens who can write
-a manifest. **Known gap: R-BACKUP-PUBLISH-8.** The fix is F1's lesson, containment at
-the writer.
+a manifest. ~~Known gap: R-BACKUP-PUBLISH-8.~~ **Fixed 2026-12-03:** every manifest
+key is checked before it is joined (`backup/contain.py`) in both formats, the preview
+and `restore.py`; §2.5 is rewritten to describe the package. One more instance of the
+same shape, found while fixing: `mirrored` also used the key as the *source* path, and
+`pooled` joined the manifest's object name into the object key. Both closed.
 
 **C9 — F3 decompression-bomb ceiling (misstated; the FIXED status overstates it).**
 Pillow's default `MAX_IMAGE_PIXELS` is **89,478,485** (~89 MP). Pillow *warns* above

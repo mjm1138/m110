@@ -1395,6 +1395,24 @@ dark from the 20 matching raw 30 s darks and calibrated with it.
 
 ## Backup & restore  *(→ ROADMAP item 10)*
 
+- [x] **Restore joined manifest paths to the target with no containment check** (done
+  — readability audit R-BACKUP-PUBLISH-8, 2026-12-03). `pooled.restore` and
+  `mirrored.restore` did `dst = dest_dir / rel` for every selected manifest key, and
+  the stdlib `restore.py` did `os.path.join(out_dir, *rel.split("/"))`. A manifest is
+  read from the destination (a shared folder, a bucket), so an absolute key replaced
+  the target and `../` climbed out of it: the zip-slip shape. `restore_into_store`
+  passes `config.DATA_ROOT`. Fix: `backup/contain.py` (`unsafe_rel`, `split_safe`,
+  `is_sha256`), applied before any join in both `restore`s and both
+  `preview_restore`s; refused keys come back as `refused`, the rest restores, and the
+  dialog reports the count. `restore.py` carries its own copy and exits non-zero.
+  Found alongside: `mirrored` used the same key as the *source* path (a read outside
+  the snapshot), and `pooled` joined the manifest's object name into the object key;
+  a non-SHA-256 name is now `missing`. The check is textual, not `resolve()`, so a
+  store with `Images/` behind a symlink still restores. Tests:
+  `test_backup_restore_containment.py`. SECURITY_ASSESSMENT §2.5 rewritten, §8 C8
+  closed. **Not changed:** a `restore.py` already at a destination is the old script
+  until the next backup there rewrites it.
+
 - [x] **Stopping a hung destination probe froze the GUI** (done — readability audit
   R-UI-DIALOGS-01, 2026-11-29). `_SlotPanel._stop_probe` was `drain_worker(...)`, an
   untimed `QThread.wait()`, and `_ProbeWorker` had no cancel; it ran from
@@ -1593,6 +1611,40 @@ dark from the 20 matching raw 30 s darks and calibrated with it.
 
 Open findings from the 2026-07-30 assessment refresh. Nothing rated above Low; none
 is a release blocker for 0.3.0-beta.1 except F8, which is one line.
+
+- [x] **The assistant's direct-save path had none of the outbox's guarantees, and
+  the disclosure denied it existed** (done — readability audit
+  R-ASSISTANT-PLANNING-4, 2026-12-03). With `assistant_direct_save` on,
+  `save_field_guide` called `fieldguide.save` with no size cap, no count cap and a
+  check-then-write instead of an exclusive create, while `client_config.DISCLOSURE`
+  and the outbox README said the staging folder was the only place the assistant
+  could write. Fix (`assistant/tools/saving.py`): a guide over
+  `outbox.MAX_BYTES_PER_FILE` is a `ToolError` on either path; direct save adds to
+  `Plans/` only while `fieldguide.plans_usage()` is under `saving.PLANS_MAX_FILES` /
+  `PLANS_MAX_TOTAL_BYTES` (2000 files / 512 MB), and stages in the outbox past that; `fieldguide.save` opens
+  with `"x"`. Disclosure, README, the registry's write contract, `SECURITY.md` and
+  `docs/assistant.md` now state the opt-in and its limits. Already true, now tested:
+  a hostile title cannot leave `Plans/` (`_slugify`). Tests:
+  `test_assistant_direct_save.py`. SECURITY_ASSESSMENT §8 C5 closed.
+
+- [x] **`plan_stack` / `plan_stackhammer` joined the model-supplied target into a
+  path** (done — readability audit R-X-3, 2026-12-03). `_resolve_dir` passed `target`
+  to `config.siril_dir` / `lights_dir` / `target_dir`, plain `IMAGES_DIR / name`
+  joins: an absolute name replaced the store root and `..` walked out, so any folder
+  holding `lights/` or `siril/` was measured and its header facts returned to the
+  model (and `plan_stackhammer` ran the binary's read-only commands on it), against
+  SECURITY_ASSESSMENT §2.4's "read tools resolve by enumeration". Fix:
+  `config.capture_folders()` (the folders directly under `Images/`) and
+  `tools/stacking.capture_folder`, called first in `_resolve_dir`, which covers both
+  plan tools and `stackhammer.job_dir` (so `propose_stackhammer_preset`). No existing
+  validator fitted: `a9335b2`'s check is slug-in-Library, and a capture target is a
+  folder, not a slug. The apply side's `_preset_job_dir` name check let a bare `..`
+  through (`Path("..").name == ".."`); it now enumerates too, and refuses `.`/`..` as
+  a filter, which closes R-ASSISTANT-PLANNING-9 (Low) as well. Tests:
+  `test_assistant_tools.py::test_plan_stack_resolves_the_target_by_enumeration`,
+  `::test_plan_stack_refuses_names_that_are_not_a_capture_folder`,
+  `test_assistant_stackhammer.py::test_the_target_is_a_capture_folder_name_never_a_path`,
+  two new `test_apply_does_not_trust_the_envelope` cases.
 
 - [x] **F8 — `uranometria` is installed from an unpinned git URL** (done 2026-11-23, `feature/pre-1.0-beta`: pinned to `3257dbc` everywhere it is installed). `.github/workflows/ci.yml:64`
   runs `pip install "uranometria @ git+https://github.com/devonjones/uranometria"`, which

@@ -44,6 +44,26 @@ def _scrub(message: str) -> str:
     return message
 
 
+def capture_folder(target) -> str:
+    """`target` as the name of a capture folder that exists, or a ToolError.
+
+    The one place a model-supplied target becomes part of a path, so it is
+    resolved **by enumeration** like every other read tool: the name must equal
+    one of the folders directly under `Images/`. `config.siril_dir(target)` is a
+    plain join, where `/somewhere/else` replaces the store root and `../..`
+    climbs out of it, and the folder found there would be measured and reported
+    back (R-X-3). Checked before anything touches the filesystem with the name.
+    """
+    known = config.capture_folders()
+    if isinstance(target, str) and target in known:
+        return target
+    shown = target if isinstance(target, str) and len(target) <= 80 else "that name"
+    raise ToolError(
+        f"No capture folder named {shown!r}. `target` is the folder's name, not a "
+        f"path. Known capture folders: {', '.join(known) or '(none)'}"
+    )
+
+
 def _filter_jobs(target: str) -> list[tuple[str, Path]]:
     """`(filter, job_dir)` for a sandbox split per filter, else `[]`.
 
@@ -68,6 +88,7 @@ def _count_lights(job_dir: Path) -> int:
 
 def _resolve_dir(target: str, filt: str | None) -> Path:
     """The directory to measure, or a ToolError a model can act on."""
+    target = capture_folder(target)
     jobs = _filter_jobs(target)
     if jobs:
         by_name = {name.upper(): d for name, d in jobs}
@@ -96,11 +117,9 @@ def _resolve_dir(target: str, filt: str | None) -> Path:
         return base
     if config.lights_dir(target).is_dir():
         return config.target_dir(target)
-    known = sorted(p.name for p in config.IMAGES_DIR.iterdir() if p.is_dir()) \
-        if config.IMAGES_DIR.is_dir() else []
     raise ToolError(
         f"No subs found for {target!r}. Known capture folders: "
-        f"{', '.join(known) or '(none)'}"
+        f"{', '.join(config.capture_folders()) or '(none)'}"
     )
 
 

@@ -245,9 +245,11 @@ def _preset_job_dir(payload: dict) -> Path:
     is a file an assistant wrote, and it does not get to choose where M110
     writes."""
     target, filt = payload.get("target"), payload.get("filter")
-    if not target or Path(str(target)).name != str(target):
+    # By enumeration, as the tools resolve it (`config.capture_folders`, R-X-3):
+    # a name check alone lets `..` through, since `Path("..").name == ".."`.
+    if not isinstance(target, str) or target not in config.capture_folders():
         raise ApplyError("The proposal names no capture folder.")
-    if filt and Path(str(filt)).name != str(filt):
+    if filt and (Path(str(filt)).name != str(filt) or str(filt) in (".", "..")):
         raise ApplyError("The proposal's filter is not a folder name.")
     return config.siril_job_dir(str(target), str(filt) if filt else None)
 
