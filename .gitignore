@@ -25,3 +25,5 @@ packaging/windows/M110.ico
 /crash_dumps/
 # stamped manual-test working sheets (template lives in tests/MANUAL_TEST_TEMPLATE.md)
 /manual_tests/
+# uv lockfile (the project installs with pip; see CLAUDE.md)
+uv.lock
