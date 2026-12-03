@@ -37,7 +37,9 @@ DISCLOSURE = (
     "history, and image data — and send that to whatever AI model the client uses. "
     "M110 can only ever hand that client new files in its own staging folder: it "
     "cannot change or delete anything in your library, and nothing it suggests "
-    "takes effect until you accept it here."
+    "takes effect until you accept it here. The one exception is yours to turn "
+    "on: with \"Let the assistant save plans straight to Plans/\" ticked in "
+    "Settings, a plan it saves is added to your Plans folder without waiting."
 )
 
 

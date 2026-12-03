@@ -674,6 +674,24 @@ without the bound the documentation promised. One commit each; the findings are 
   tests build a real capture folder *outside* the store and reach it both ways
   (absolute, and `os.path.relpath` from `Images/`), then assert the measurer and the
   stand-in binary were never called.
+- **R-ASSISTANT-PLANNING-4 — direct save is bounded like the outbox.** The registry's
+  write contract already named the second writer (`fieldguide.save`, under
+  `assistant_direct_save`); what it lacked was the outbox's guarantees and an honest
+  disclosure. In `assistant/tools/saving.py`: a guide over `outbox.MAX_BYTES_PER_FILE`
+  (bytes, not characters) is a `ToolError` on either path; `_plans_has_room` lets
+  direct save add to `Plans/` only under `outbox.MAX_FILES` /
+  `MAX_TOTAL_BYTES` (`fieldguide.plans_usage()`, read-only), and past that the guide
+  is **staged instead** with a message saying why. **Why the cap is on the whole
+  folder:** nothing records which guides an assistant wrote, mtime is not provenance
+  here, and a ledger would be a file a tool modifies, which the contract forbids.
+  **Why stage rather than refuse:** a user with 200 real plans should lose the
+  shortcut, not the feature, and the fallback is itself quota'd, so the bound holds.
+  `fieldguide.save` opens with `"x"` and walks to the next numbered name on
+  `FileExistsError`; that fixes the check-then-write for the app's Save and the
+  accept path as well, and a dangling symlink at the name is no longer written
+  through. `client_config.DISCLOSURE` and `outbox.README` name the setting by its
+  label; an existing store keeps its old README (written once, and rewriting it would
+  be a modification). An `OutboxError` from this tool is now a `ToolError`.
 
 ---
 

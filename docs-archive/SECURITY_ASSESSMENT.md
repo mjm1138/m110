@@ -163,7 +163,7 @@ step). ✅ built defensively.
 
 **The write boundary.** M0 was strictly read-only; M0.5 relaxed it precisely: no tool
 modifies or deletes anything, and a tool may **create** a file only inside
-`.m110_internal_data/assistant/outbox`. *[2026-11: see §8 C5.]* `outbox._resolved_within` resolves **then**
+`.m110_internal_data/assistant/outbox`. *[2026-11: see §8 C5 for the one opt-in second path, `assistant_direct_save`, bounded since 2026-12-03.]* `outbox._resolved_within` resolves **then**
 checks containment (the correct order — checking first is how symlink escapes get
 through), `safe_name` discards any directory part rather than resolving it, and quotas
 (200 files / 2 MB each / 32 MB total) bound a looping model. Nothing in the outbox is
@@ -611,9 +611,34 @@ on (off by default), `save_field_guide` writes straight into `Plans/` via
 `fieldguide.save`. Still create-only (a name clash gets a numbered name), but it
 bypasses the outbox's quotas and exclusive create (`fieldguide.save` checks
 `exists()`, then writes). The outbox README and the connect disclosure
-(`client_config.DISCLOSURE`) still say the outbox is the only place. **Known gap:
-R-ASSISTANT-PLANNING-4.** The §2.4 test layers sanction exactly this one call
+(`client_config.DISCLOSURE`) still say the outbox is the only place. ~~Known gap:
+R-ASSISTANT-PLANNING-4.~~ The §2.4 test layers sanction exactly this one call
 (`SANCTIONED_WRITES` in `tests/test_assistant_registry.py`).
+
+**Fixed 2026-12-03.** The second path now carries the outbox's guarantees
+(`assistant/tools/saving.py`):
+- *Size:* one guide is held to `outbox.MAX_BYTES_PER_FILE` (2 MB, counted in bytes)
+  on either path.
+- *Quota:* direct save adds to `Plans/` only while the folder holds fewer than
+  `outbox.MAX_FILES` (200) files and would stay within `outbox.MAX_TOTAL_BYTES`
+  (32 MB). Past that the guide is **staged in the outbox instead**, under the
+  outbox's own quota, and past *that* refused. So the bound on what a looping model
+  can add is the two quotas together, and the user's request still lands somewhere.
+  The cap is on the folder as a whole, the user's own guides included: nothing
+  records which guides an assistant wrote, and a ledger would be a file a tool
+  modifies. A user who keeps more than 200 plans gets staging back; that is the
+  trade.
+- *Create-only:* `fieldguide.save` now opens for exclusive create and takes the next
+  numbered name on a clash, so a name that appears between check and write, or a
+  symlink at that name (which `exists()` reads as absent when dangling), is never
+  written through. This also covers the app's own Save and the accept path.
+- *Containment* was already there and is now tested: the file name is one segment
+  built from the parsed date and `_slugify`'s `[a-z0-9-]`.
+- *Disclosure:* `client_config.DISCLOSURE` and the outbox README name the setting.
+  An existing store keeps the README it already has (it is written once, and
+  rewriting it would be a tool modifying a file).
+A full outbox on this tool is now a `ToolError` the model can relay, not an
+unhandled `OutboxError`.
 
 **C6 — §2.4 allowlist counts (stale).** `SAFE_WRITE_ACTIONS` now lists **seven**
 actions. `apply._HANDLERS` handles **five**: `set_weights`, `set_pins`,

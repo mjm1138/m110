@@ -1612,6 +1612,21 @@ dark from the 20 matching raw 30 s darks and calibrated with it.
 Open findings from the 2026-07-30 assessment refresh. Nothing rated above Low; none
 is a release blocker for 0.3.0-beta.1 except F8, which is one line.
 
+- [x] **The assistant's direct-save path had none of the outbox's guarantees, and
+  the disclosure denied it existed** (done — readability audit
+  R-ASSISTANT-PLANNING-4, 2026-12-03). With `assistant_direct_save` on,
+  `save_field_guide` called `fieldguide.save` with no size cap, no count cap and a
+  check-then-write instead of an exclusive create, while `client_config.DISCLOSURE`
+  and the outbox README said the staging folder was the only place the assistant
+  could write. Fix (`assistant/tools/saving.py`): a guide over
+  `outbox.MAX_BYTES_PER_FILE` is a `ToolError` on either path; direct save adds to
+  `Plans/` only while `fieldguide.plans_usage()` is under `outbox.MAX_FILES` /
+  `MAX_TOTAL_BYTES`, and stages in the outbox past that; `fieldguide.save` opens
+  with `"x"`. Disclosure, README, the registry's write contract, `SECURITY.md` and
+  `docs/assistant.md` now state the opt-in and its limits. Already true, now tested:
+  a hostile title cannot leave `Plans/` (`_slugify`). Tests:
+  `test_assistant_direct_save.py`. SECURITY_ASSESSMENT §8 C5 closed.
+
 - [x] **`plan_stack` / `plan_stackhammer` joined the model-supplied target into a
   path** (done — readability audit R-X-3, 2026-12-03). `_resolve_dir` passed `target`
   to `config.siril_dir` / `lights_dir` / `target_dir`, plain `IMAGES_DIR / name`

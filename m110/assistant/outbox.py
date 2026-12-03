@@ -7,7 +7,8 @@ invariant is relaxed, precisely:
     Before:  no tool writes.
     Now:     no tool MODIFIES or DELETES anything. A tool may CREATE a new file,
              inside this outbox, subject to a quota — or, with
-             `assistant_direct_save` on, a new field guide via `fieldguide.save`.
+             `assistant_direct_save` on, a new field guide via `fieldguide.save`,
+             under the same size limit and a quota on `Plans/` (`tools/saving.py`).
 
 (The canonical wording of that contract is in `registry.py`.)
 
@@ -52,8 +53,11 @@ Nothing in here affects your library. M110 reads none of it until you accept an
 item in the app (look for the "from the assistant" banner). Deleting this folder
 throws away pending suggestions and nothing else.
 
-This is the only folder the assistant can write to. It cannot change, move, or
-delete anything else in your library.
+This is the only folder the assistant can write to, with one exception you
+control: if you turn on "Let the assistant save plans straight to Plans/" in
+Settings, a plan it saves is added to your Plans folder instead of waiting
+here. Either way it can only add a new file. It cannot change, move, or delete
+anything in your library.
 """
 
 # Quotas. Generous for real use, small enough that a runaway model wastes little.

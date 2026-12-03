@@ -231,16 +231,38 @@ def _plans_dir() -> Path:
 
 def save(day: date, title: str, markdown: str) -> Path:
     """Write a field guide to ``Plans/<YYYY-MM-DD>_<slug>.md`` (disambiguated if the
-    name already exists) and return its path."""
+    name already exists) and return its path.
+
+    Create-only, by construction: the file is opened for **exclusive** create, so
+    a name that appears between the check and the write (a second writer, or a
+    symlink, dangling or not, which `exists()` can read as absent) gets the next
+    numbered name instead of being written through. The name is one segment
+    built from the date and `_slugify`'s ``[a-z0-9-]``, so it cannot leave
+    ``Plans/``. This is also the assistant's direct-save writer
+    (`assistant/tools/saving.py`), which is why those two properties are here
+    and not left to a caller (R-ASSISTANT-PLANNING-4)."""
     d = _plans_dir()
     stem = f"{day.isoformat()}_{_slugify(title)}"
-    path = d / f"{stem}.md"
-    i = 1
-    while path.exists():
-        path = d / f"{stem}_{i}.md"
-        i += 1
-    path.write_text(markdown, encoding="utf-8")
-    return path
+    i = 0
+    while True:
+        path = d / (f"{stem}_{i}.md" if i else f"{stem}.md")
+        try:
+            with open(path, "x", encoding="utf-8") as f:
+                f.write(markdown)
+            return path
+        except FileExistsError:
+            i += 1
+
+
+def plans_usage() -> dict:
+    """`{files, bytes}` of what ``Plans/`` holds now (top level, hidden names
+    skipped). Read-only: it does not create the folder."""
+    d = Path(config.PLANS_DIR)
+    if not d.is_dir():
+        return {"files": 0, "bytes": 0}
+    files = [p for p in d.iterdir()
+             if p.is_file() and not config.is_hidden_name(p.name)]
+    return {"files": len(files), "bytes": sum(p.stat().st_size for p in files)}
 
 
 _TITLE_RE = re.compile(r"^#\s+(.*)")

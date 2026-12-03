@@ -44,6 +44,22 @@ changes a **user** would notice, per release.
   Stackhammer preset proposal, now accept only the name of a folder that exists
   under `Images/`. Details in
   [`docs-archive/SECURITY_ASSESSMENT.md`](docs-archive/SECURITY_ASSESSMENT.md) §2.4.
+- **With "save plans straight to Plans/" on, the assistant's saves had no size
+  or count limit, and M110 told you they couldn't happen.** Plans the assistant
+  saves normally wait in a staging folder that is limited to 200 items, 2 MB each
+  and 32 MB in all, so a misbehaving assistant can waste a little disk but not fill
+  it. With the direct-save setting ticked (it is off by default), saves went into
+  your `Plans/` folder with none of those limits, so an assistant stuck in a loop
+  could have added plan files of any size until the disk was full. It could only
+  ever add new files there: nothing could be changed, replaced or deleted, and
+  with the setting off nothing was affected. The message shown when you connect an
+  assistant, and the note in the staging folder, also said the staging folder was
+  the only place the assistant could write, which was not true once you ticked the
+  setting. Now a saved plan is limited to 2 MB either way, and direct saving stops
+  adding to `Plans/` once the folder holds 200 files or 32 MB; after that a plan
+  waits for you in the review prompt as usual. Both messages now mention the
+  setting. Details in
+  [`docs-archive/SECURITY_ASSESSMENT.md`](docs-archive/SECURITY_ASSESSMENT.md) §2.4.
 
 ### Changed
 - **The assistant now tells you where its suggestions go.** It used to say a

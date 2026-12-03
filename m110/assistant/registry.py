@@ -10,7 +10,9 @@ tool description points here:
     No tool modifies or deletes anything. A tool may only CREATE a new file, in
     exactly two ways: `outbox.write` (a staged artifact or proposal envelope —
     create-only, contained, quota'd), or, only when the user has turned
-    `assistant_direct_save` on, `fieldguide.save` (a new guide in `Plans/`).
+    `assistant_direct_save` on, `fieldguide.save` (a new guide in `Plans/` —
+    create-only, a single-segment name, and under the outbox's per-file limit
+    and a quota on the folder: past it the guide is staged instead).
     A staged item changes the store only when the user accepts it in the app
     (`apply.py`, which nothing the server can reach imports).
 
