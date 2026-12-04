@@ -89,8 +89,9 @@ issue labelled `1.0-blocker` in the [`1.0.0-rc.1` milestone](https://github.com/
 - [ ] **Stackhammer planning crashes on a filter split into several job folders**
   *(Processing)* — [#235](https://github.com/mjm1138/m110/issues/235). `m110-stack --engine
   stackhammer` and `plan_stackhammer` raise on any split filter. *(Added 2026-12-04.)*
-- [ ] **Cloud backup fails on Windows volumes with a serial ≥ 2^63** *(Backup &
-  restore)* — [#234](https://github.com/mjm1138/m110/issues/234). The hash cache stores
+- [x] **Cloud backup fails on Windows volumes with a serial ≥ 2^63** *(Backup &
+  restore)* — [#234](https://github.com/mjm1138/m110/issues/234), done 2026-12-04
+  (`hashcache._i64`). The hash cache stored
   `st_dev`/`st_ino` as signed 64-bit SQLite integers; about half of Windows volumes
   overflow, so S3 backup fails every time there. *(Added 2026-12-04.)*
 

@@ -109,3 +109,44 @@ def test_an_unusable_cache_file_degrades_to_plain_hashing(tmp_path):
         assert cache.misses == 2            # no cache, so every read is a miss
     finally:
         cache.close()
+
+
+class _WindowsStat:
+    """A real stat result with Windows-sized identity fields (#234): a volume
+    serial with the top bit set, and a 128-bit ReFS file ID."""
+
+    def __init__(self, st, *, dev, ino):
+        self._st, self.st_dev, self.st_ino = st, dev, ino
+
+    def __getattr__(self, name):
+        return getattr(self._st, name)
+
+
+def test_windows_sized_dev_and_inode_are_cached_not_fatal(tmp_path):
+    """Windows' st_dev is a 64-bit volume serial (often >= 2**63) and ReFS's st_ino
+    is 128 bits; SQLite INTEGER is signed 64-bit, so binding them raised
+    OverflowError and aborted the whole cloud backup."""
+    f = _write(tmp_path / "a.bin")
+    st = _WindowsStat(f.stat(), dev=0xC0FFEE0012345678, ino=(1 << 127) | 0x1234)
+    with HashCache(tmp_path / "cache.sqlite3") as cache:
+        assert cache.sha256(f, st) == hash_file(f)
+        assert cache.sha256(f, st) == hash_file(f)
+        assert (cache.hits, cache.misses) == (1, 1)
+        # a different volume serial is still a miss, not a folded collision
+        other = _WindowsStat(f.stat(), dev=0xC0FFEE0012345679, ino=st.st_ino)
+        assert cache.sha256(f, other) == hash_file(f)
+        assert cache.misses == 2
+
+
+def test_posix_sized_ids_are_stored_unchanged(tmp_path):
+    """The fold is the identity below 2**63, so existing cache rows keep hitting."""
+    import sqlite3
+
+    f = _write(tmp_path / "a.bin")
+    st = f.stat()
+    with HashCache(tmp_path / "cache.sqlite3") as cache:
+        cache.sha256(f)
+    conn = sqlite3.connect(str(tmp_path / "cache.sqlite3"))
+    assert conn.execute("SELECT inode, dev FROM hashes").fetchone() == (
+        st.st_ino, st.st_dev)
+    conn.close()
