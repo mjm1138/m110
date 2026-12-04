@@ -27,6 +27,16 @@ Legend: `[ ]` open · `[~]` partially done
 
 ## Processing & curation UX  *(→ ROADMAP item 7)*
 
+- [x] **Stackhammer planning crashed on a split filter** (done — #235,
+  2026-12-04). `siril.job_group` returns the member job dirs as `Path`s and
+  `stackhammer.build_plan` joined them straight into its split-filter note
+  (`TypeError: sequence item 0: expected str instance, PosixPath found`), so
+  `m110-stack --engine stackhammer` and `plan_stackhammer` failed on any folder in
+  a `.m110_jobs.json` group. Fix: join the folder names. The note no longer says
+  Stackhammer runs one folder at a time: its `prepare` reads the group from the
+  masters manifest. Test:
+  `test_stackhammer.py::test_a_split_filter_job_is_planned_and_names_its_group`.
+
 - [x] **A successful stack deleted a user's own `process/` beside a loose folder**
   (done — readability audit R-PROCESSING-1, 2026-11-29). `resolve_layout` returns the
   *parent* as `working` for a loose folder of subs, and `_execute`'s post-run cleanup

@@ -10,6 +10,15 @@ changes a **user** would notice, per release.
 
 ## [Unreleased]
 
+### Fixed
+- **Planning a Stackhammer stack crashed on a filter split into several job
+  folders.** When M110 splits one filter's lights into job folders because they
+  need different calibration (for example `IRCUT` and `IRCUT_20s`), both
+  `m110-stack <job folder> --engine stackhammer` and the assistant's
+  `plan_stackhammer` failed before showing anything. They now plan the folder and
+  say which folders make up the split. Folders that aren't part of a split were
+  never affected. ([#235](https://github.com/mjm1138/m110/issues/235))
+
 ## [1.0.0-beta.2] - 2026-12-04
 
 ### Security

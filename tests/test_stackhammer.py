@@ -263,6 +263,20 @@ def test_a_per_filter_job_is_resolved_like_m110_stack(fake):
         sh.build_plan("No Such Target")
 
 
+def test_a_split_filter_job_is_planned_and_names_its_group(fake):
+    """#235: `siril.job_group` returns paths; the note joined them as strings and
+    crashed both `m110-stack --engine stackhammer` and `plan_stackhammer`."""
+    from m110 import siril
+    stackhammer_job("M45_mosaic", filt="IRCUT")
+    stackhammer_job("M45_mosaic", filt="IRCUT_20s")
+    (config.siril_dir("M45_mosaic") / siril.JOB_GROUPS_NAME).write_text(json.dumps(
+        {"version": 1, "groups": {"IRCUT": ["IRCUT", "IRCUT_20s"]}}))
+    p = sh.build_plan("M45_mosaic/IRCUT_20s")
+    note = next(n for n in p.notes if "split this filter" in n)
+    assert "(IRCUT, IRCUT_20s)" in note
+    assert any("split this filter" in n for n in p.as_json()["notes"])
+
+
 # ── the run ──────────────────────────────────────────────────────────────────
 
 class FakeSiril:
