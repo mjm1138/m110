@@ -72,6 +72,23 @@ def ok(msg: str) -> None:
     print(f"  \033[32m✓\033[0m {msg}", flush=True)
 
 
+def child_env() -> dict:
+    """The environment every command runs with: this interpreter's `bin` first on PATH.
+
+    `bump` installs the build tools with `sys.executable -m pip`, so they land next
+    to this interpreter; the platform builders then find them by name
+    (`command -v pyinstaller`). Run as `.venv/bin/python tools/release.py` without
+    activating the venv, PATH didn't hold that directory and the macOS phase failed
+    after the tag and the Linux/Windows Release already existed (1.0.0b2). Not
+    `.resolve()`d: a venv's `python` is a symlink to the base interpreter, whose
+    directory has no pyinstaller.
+    """
+    env = dict(os.environ)
+    bindir = os.path.dirname(os.path.abspath(sys.executable))
+    env["PATH"] = os.pathsep.join([bindir, env.get("PATH", "")]).rstrip(os.pathsep)
+    return env
+
+
 def run(cmd: list[str], *, dry: bool = False, capture: bool = False,
         check: bool = True, cwd: Path = ROOT) -> str:
     """Run a command. `dry` prints instead of executing (read-only commands should
@@ -79,7 +96,7 @@ def run(cmd: list[str], *, dry: bool = False, capture: bool = False,
     if dry:
         print(f"  \033[33m[dry-run]\033[0m {' '.join(cmd)}")
         return ""
-    r = subprocess.run(cmd, cwd=cwd, text=True,
+    r = subprocess.run(cmd, cwd=cwd, text=True, env=child_env(),
                        capture_output=capture or not check)
     if check and r.returncode != 0:
         out = (r.stdout or "") + (r.stderr or "")
