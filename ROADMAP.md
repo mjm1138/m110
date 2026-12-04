@@ -65,14 +65,15 @@ gate is a hardening list plus a freeze, not more milestones.
 
 ### Blockers
 
-Each one points at its full entry in [`BUGS.md`](BUGS.md).
+Each one points at its full entry in [`BUGS.md`](BUGS.md) and is tracked as a GitHub
+issue labelled `1.0-blocker` in the [`1.0.0-rc.1` milestone](https://github.com/mjm1138/m110/milestone/1).
 
 **Data safety**
 - [x] **#40d — Restore has no store-version gate** *(Backup & restore)* — done
   2026-11-23 (`backup.storegate`). Restoring an
   older snapshot into a newer store must migrate it or refuse. Highest priority:
   1.0 implicitly promises that your data survives an upgrade.
-- [ ] **No user-facing way to merge or rename a capture target** *(Import)*. A
+- [ ] **No user-facing way to merge or rename a capture target** *(Import)* — [#241](https://github.com/mjm1138/m110/issues/241). A
   mis-filed capture has no way out today. That's a hole in the data model, not polish.
 
 **Correctness of shipped flows**
@@ -82,12 +83,20 @@ Each one points at its full entry in [`BUGS.md`](BUGS.md).
   already fixed (#203); regression test added 2026-11-23.
   Both gave wrong output in device-library calibration, which landed after
   0.3.0-beta.8.
-- [ ] **The failures-by-night report undercounts** *(Processing)*. It counts only
+- [ ] **The failures-by-night report undercounts** *(Processing)* — [#242](https://github.com/mjm1138/m110/issues/242). It counts only
   "did not solve" lines and misses Siril's "no stars found", so the `--exclude-night`
   advice built on it is too optimistic. *(Added 2026-11-23.)*
+- [x] **Stackhammer planning crashes on a filter split into several job folders**
+  *(Processing)* — [#235](https://github.com/mjm1138/m110/issues/235). `m110-stack --engine
+  stackhammer` and `plan_stackhammer` raised on any split filter. *(Added 2026-12-04;
+  fixed 2026-12-04, PR #249.)*
+- [ ] **Cloud backup fails on Windows volumes with a serial ≥ 2^63** *(Backup &
+  restore)* — [#234](https://github.com/mjm1138/m110/issues/234). The hash cache stores
+  `st_dev`/`st_ino` as signed 64-bit SQLite integers; about half of Windows volumes
+  overflow, so S3 backup fails every time there. *(Added 2026-12-04.)*
 
 **Supportability**
-- [ ] **A failed stack's log is destroyed by the next attempt** *(Processing)*. Beta
+- [ ] **A failed stack's log is destroyed by the next attempt** *(Processing)* — [#243](https://github.com/mjm1138/m110/issues/243). Beta
   reports need that log.
 
 **Security & release integrity**
@@ -96,16 +105,17 @@ Each one points at its full entry in [`BUGS.md`](BUGS.md).
   once packaged builds install it the same way, and `release.yml` now does (the Linux
   and Windows jobs), so the trigger has fired. One line in each of `ci.yml` and
   `release.yml`.
-- [ ] **F9 — guard `objects.write_journal` at the writer** *(Security)*. Latent and
+- [ ] **F9 — guard `objects.write_journal` at the writer** *(Security)* — [#244](https://github.com/mjm1138/m110/issues/244). Latent and
   cheap; same shape as the fixed F1.
-- [ ] **`release.py` smoke phase can watch the wrong run** *(Packaging & release)*. It
+- [ ] **`release.py` smoke phase can watch the wrong run** *(Packaging & release)* — [#245](https://github.com/mjm1138/m110/issues/245). It
   has to fail closed before a 1.0 tag relies on it.
 - [ ] **`release.py` macOS phase dies if the Mac sleeps during notarization**
-  *(Packaging & release)*. Run the notarize step under `caffeinate -i`. Pairs with the
+  *(Packaging & release)* — [#246](https://github.com/mjm1138/m110/issues/246). Run the notarize step under `caffeinate -i`. Pairs with the
   smoke fix: both before a 1.0 tag relies on the script. *(Added 2026-11-23.)*
 
 **Platform QE**
-- [ ] **Smoke-test the packaged installers on real hardware for all three platforms**,
+- [ ] **Smoke-test the packaged installers on real hardware for all three platforms**
+  ([#247](https://github.com/mjm1138/m110/issues/247)),
   recorded in [`TESTING.md`](TESTING.md): the notarized macOS `.dmg`, the Linux
   AppImage on an x86_64 desktop distro (so far only a from-source ARM run on a Pi 5 is
   confirmed), and the Windows installer on a real Windows machine.

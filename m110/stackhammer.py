@@ -587,9 +587,8 @@ def build_plan(directory, overrides: dict | None = None, *,
         out.notes.append(
             "M110 split this filter into several job folders because its lights "
             f"need different calibration ({', '.join(m.name for m in group)}). "
-            "Each folder's calibration is recorded in the masters manifest "
-            f"(siril/{siril_mod.CALIBRATION_MANIFEST_NAME}), which Stackhammer's "
-            "prepare reads.")
+            "Stackhammer is planned and run one folder at a time here; m110-stack's "
+            "Siril engine stacks the group together.")
 
     seq_file = out.process / f"{out.sequence}.seq"
     if out.needs_preprocessing() or not seq_file.exists():

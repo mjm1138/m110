@@ -27,15 +27,15 @@ Legend: `[ ]` open · `[~]` partially done
 
 ## Processing & curation UX  *(→ ROADMAP item 7)*
 
-- [x] **Stackhammer planning crashed on a split filter** (done — #235,
-  2026-12-04). `siril.job_group` returns the member job dirs as `Path`s and
-  `stackhammer.build_plan` joined them straight into its split-filter note
-  (`TypeError: sequence item 0: expected str instance, PosixPath found`), so
-  `m110-stack --engine stackhammer` and `plan_stackhammer` failed on any folder in
-  a `.m110_jobs.json` group. Fix: join the folder names. The note no longer says
-  Stackhammer runs one folder at a time: its `prepare` reads the group from the
-  masters manifest. Test:
+- [x] **Stackhammer planning crashed on a filter split into several job folders**
+  ([#235](https://github.com/mjm1138/m110/issues/235), 1.0 blocker; done 2026-12-04).
+  `siril.job_group()` returns `list[Path]` and `stackhammer.build_plan()` joined it
+  straight into a note (`', '.join(group)`), so `m110-stack <job dir> --engine
+  stackhammer` and `plan_stackhammer` raised `TypeError` for any job in a split
+  filter. Fix: join the names. Test:
   `test_stackhammer.py::test_a_split_filter_job_is_planned_and_names_its_group`.
+  The note's wording and excluding a night under Stackhammer are 1.x follow-ups,
+  not part of the blocker.
 
 - [x] **A successful stack deleted a user's own `process/` beside a loose folder**
   (done — readability audit R-PROCESSING-1, 2026-11-29). `resolve_layout` returns the
@@ -283,7 +283,7 @@ Legend: `[ ]` open · `[~]` partially done
   rare enough that the surface may not earn its keep. Worth revisiting if the
   `--min-solved` stop turns out to be common in practice.
 
-- [ ] **A failed stack's log is destroyed by the next attempt.** `run_siril` writes
+- [ ] **A failed stack's log is destroyed by the next attempt.** ([#243](https://github.com/mjm1138/m110/issues/243)) `run_siril` writes
   to a fixed path per working dir (`siril_stack.log`, and now
   `siril_stack_register.log` / `siril_stack_stack.log` too) and truncates on each
   run, so the evidence for *why* a run failed survives only until someone retries —
@@ -882,7 +882,7 @@ dark from the 20 matching raw 30 s darks and calibrated with it.
   named `M_74_034x30sec_…`. The integration in the report is right, but the name's
   `<n>x<exp>sec` reads as 34 × 30 s. Stackhammer names a mix with `+`
   (`docs/design/result-name.md` there).
-- [ ] **The failures-by-night report undercounts** (found 2026-11-07, not fixed).
+- [ ] **The failures-by-night report undercounts** (found 2026-11-07, not fixed; [#242](https://github.com/mjm1138/m110/issues/242)).
   `parse_solve_log` collects only `Image … did not solve` lines, but Siril reports
   most failures as `Image N: no stars found`. On the mixed M74 run the tally said
   "34 of 60 solved", while the per-night table listed 5 + 6 = 11 failures, not 26.
@@ -1000,7 +1000,7 @@ dark from the 20 matching raw 30 s darks and calibrated with it.
   nothing. The store is clean; what's missing is the tooling to do this without a shell —
   next item.
 
-- [ ] **No user-facing way to merge or rename a capture target.** Fallout from the
+- [ ] **No user-facing way to merge or rename a capture target.** ([#241](https://github.com/mjm1138/m110/issues/241)) Fallout from the
   designation fix above: repairing an already-forked or misnamed `Images/<target>/` is a
   hand `mv` today. Two shapes, one surface: **merge** two targets (move `lights/` +
   `seestar-stacks/`, fold the journal + hero frontmatter, drop the stale `siril/` sandbox,
@@ -1405,6 +1405,14 @@ dark from the 20 matching raw 30 s darks and calibrated with it.
 
 ## Backup & restore  *(→ ROADMAP item 10)*
 
+- [ ] **Cloud backup fails on Windows volumes with a serial ≥ 2^63**
+  ([#234](https://github.com/mjm1138/m110/issues/234), 1.0 blocker). `backup.hashcache`
+  stores `st_dev`/`st_ino` in `INTEGER` columns (signed 64-bit); Windows' volume serial
+  is random per format, so about half of volumes overflow and every pooled (S3) run
+  aborts with `OverflowError`. ReFS's 128-bit file IDs hit the same limit. Fix: store
+  them as signed 64-bit (mask, then wrap) or `TEXT`, and fall back to plain hashing on
+  `OverflowError`/`sqlite3.Error`, as the class docstring already promises.
+
 - [x] **Restore joined manifest paths to the target with no containment check** (done
   — readability audit R-BACKUP-PUBLISH-8, 2026-12-03). `pooled.restore` and
   `mirrored.restore` did `dst = dest_dir / rel` for every selected manifest key, and
@@ -1666,7 +1674,7 @@ is a release blocker for 0.3.0-beta.1 except F8, which is one line.
   to a commit SHA or tag (`…/uranometria@<sha>`) and treat bumps as reviewed changes; revisit
   when it reaches PyPI and becomes a normal extra. Do this *before* packaging adopts the line.
 
-- [ ] **F9 — `objects.write_journal` trusts a slug validated upstream.** `journal_path` →
+- [ ] **F9 — `objects.write_journal` trusts a slug validated upstream.** ([#244](https://github.com/mjm1138/m110/issues/244)) `journal_path` →
   `object_folder_name` falls back to the raw slug and neutralizes only `/`, so `..` survives
   (verified: `Objects/../journal.md`) and on Windows `..\..\x` survives verbatim — `\` is a
   separator there. Not currently reachable: `propose_journal_entry` checks the slug against
@@ -1694,7 +1702,7 @@ is a release blocker for 0.3.0-beta.1 except F8, which is one line.
 
 ## Packaging & release
 
-- [ ] **`tools/release.py` macos phase dies if the Mac sleeps during notarization.**
+- [ ] **`tools/release.py` macos phase dies if the Mac sleeps during notarization.** ([#246](https://github.com/mjm1138/m110/issues/246))
   v0.2.0-beta.8: the .app notarized, but the DMG's `notarytool submit --wait` was cut
   off by sleep and the DMG was never submitted. Fix: run the phase (at least the
   notarize step) under `caffeinate -i`. Recovery today: submit/staple/upload the DMG by
@@ -1778,7 +1786,7 @@ is a release blocker for 0.3.0-beta.1 except F8, which is one line.
   reach. Lesson for the next one of these: a warning naming a library is not necessarily
   *from* it.
 
-- [ ] **`release.py` smoke phase can watch the wrong run.** `tools/release.py`'s `smoke`
+- [ ] **`release.py` smoke phase can watch the wrong run.** ([#245](https://github.com/mjm1138/m110/issues/245)) `tools/release.py`'s `smoke`
   sleeps 12s after `gh workflow run`, then takes the newest `workflow_dispatch` run —
   falling back to a **completed** one if the new dispatch hasn't registered yet. With
   older successful `workflow_dispatch` runs in the list (there are some on
