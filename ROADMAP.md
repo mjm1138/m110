@@ -86,7 +86,7 @@ issue labelled `1.0-blocker` in the [`1.0.0-rc.1` milestone](https://github.com/
 - [ ] **The failures-by-night report undercounts** *(Processing)* — [#242](https://github.com/mjm1138/m110/issues/242). It counts only
   "did not solve" lines and misses Siril's "no stars found", so the `--exclude-night`
   advice built on it is too optimistic. *(Added 2026-11-23.)*
-- [ ] **Stackhammer planning crashes on a filter split into several job folders**
+- [x] **Stackhammer planning crashes on a filter split into several job folders**
   *(Processing)* — [#235](https://github.com/mjm1138/m110/issues/235). `m110-stack --engine
   stackhammer` and `plan_stackhammer` raise on any split filter. *(Added 2026-12-04.)*
 - [x] **Cloud backup fails on Windows volumes with a serial ≥ 2^63** *(Backup &

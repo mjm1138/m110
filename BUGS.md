@@ -27,13 +27,15 @@ Legend: `[ ]` open · `[~]` partially done
 
 ## Processing & curation UX  *(→ ROADMAP item 7)*
 
-- [ ] **Stackhammer planning crashes on a filter split into several job folders**
-  ([#235](https://github.com/mjm1138/m110/issues/235), 1.0 blocker). `siril.job_group()`
-  returns `list[Path]` and `stackhammer.build_plan()` joins it straight into a note
-  (`', '.join(group)`), so `m110-stack <job dir> --engine stackhammer` and
-  `plan_stackhammer` raise `TypeError` for any job in a split filter. Fix: join the
-  names, and add a `build_plan` test on a two-job `.m110_jobs.json`. The note's wording
-  and excluding a night under Stackhammer are 1.x follow-ups, not part of the blocker.
+- [x] **Stackhammer planning crashed on a filter split into several job folders**
+  ([#235](https://github.com/mjm1138/m110/issues/235), 1.0 blocker; done 2026-12-04).
+  `siril.job_group()` returns `list[Path]` and `stackhammer.build_plan()` joined it
+  straight into a note (`', '.join(group)`), so `m110-stack <job dir> --engine
+  stackhammer` and `plan_stackhammer` raised `TypeError` for any job in a split
+  filter. Fix: join the names. Test:
+  `test_stackhammer.py::test_a_split_filter_job_is_planned_and_names_its_group`.
+  The note's wording and excluding a night under Stackhammer are 1.x follow-ups,
+  not part of the blocker.
 
 - [x] **A successful stack deleted a user's own `process/` beside a loose folder**
   (done — readability audit R-PROCESSING-1, 2026-11-29). `resolve_layout` returns the
