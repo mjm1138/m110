@@ -10,6 +10,8 @@ changes a **user** would notice, per release.
 
 ## [Unreleased]
 
+## [1.0.0-beta.2] - 2026-12-04
+
 ### Security
 - **Restoring from a tampered backup could write files outside the folder you
   chose.** A backup keeps a list of the files it holds, and Restore put each one

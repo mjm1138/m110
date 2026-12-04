@@ -13,7 +13,7 @@
 <div class="shell">
   <aside class="side">
     <a class="brand" href="/"><img src="/assets/app-icon.png" alt=""><b>M110</b></a>
-    <div class="vbar"><span class="vtag">v1.0.0-beta.1</span><a href="/docs/">all versions</a></div>
+    <div class="vbar"><span class="vtag">v1.0.0-beta.2</span><a href="/docs/">all versions</a></div>
     <nav><a href="index.html">M110 — User Guide</a>
       <a href="ingest.html">Ingest & the library layout</a>
       <a href="library.html">The library & object metadata</a>
@@ -71,6 +71,11 @@ marked <em>working</em> only under "All images".</p>
 <p>Re-publishing always mirrors your current choices — images and pages that no longer
 qualify are removed from the output folder (and therefore from the deployed site),
 not left behind.</p>
+<p><strong>Give the site a folder of its own.</strong> M110 only ever removes or uploads the files
+it wrote into the folder (it keeps a list in a hidden <code>.m110-site.json</code> there), so
+anything else you put in it stays put and stays private. To protect your files, it
+won't publish into a folder that already holds files it didn't create — choose an
+empty or new folder instead.</p>
 <p><strong>Save</strong> stores your choices without publishing anything; <strong>Publish</strong> runs the
 export (and deploy, if selected) behind a cancellable progress dialog.</p>
 <h2 id="deploying-to-github-pages">Deploying to GitHub Pages</h2>
@@ -136,7 +141,7 @@ collapses it back to a single commit.</p>
   authentication or repo-name problem.</li>
 </ul>
 <p>Next: <strong><a href="upcoming.html">On the roadmap →</a></strong></p></article>
-    <p class="foot">M110 v1.0.0-beta.1 · <a href="https://github.com/mjm1138/m110">source</a> · <a href="/docs/">other versions</a></p>
+    <p class="foot">M110 v1.0.0-beta.2 · <a href="https://github.com/mjm1138/m110">source</a> · <a href="/docs/">other versions</a></p>
   </main>
 </div>
 </body>

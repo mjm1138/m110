@@ -13,7 +13,7 @@
 <div class="shell">
   <aside class="side">
     <a class="brand" href="/"><img src="/assets/app-icon.png" alt=""><b>M110</b></a>
-    <div class="vbar"><span class="vtag">v1.0.0-beta.1</span><a href="/docs/">all versions</a></div>
+    <div class="vbar"><span class="vtag">v1.0.0-beta.2</span><a href="/docs/">all versions</a></div>
     <nav><a href="index.html">M110 — User Guide</a>
       <a href="ingest.html">Ingest & the library layout</a>
       <a href="library.html">The library & object metadata</a>
@@ -229,6 +229,9 @@ different schedules and keep different numbers of backups.</p>
 by date — from either your local drive or the cloud, if you use both — choose
 specific files or the whole tree, and either <strong>extract to a folder</strong> (safe default)
 or restore <strong>into your library</strong> (with a conflict preview and confirmation first).
+A restore only ever writes inside the folder you chose: if a backup's file list has
+been damaged or altered so that an entry points somewhere else, that entry is left
+out and M110 tells you how many were.
 There's also a <strong>Verify integrity</strong> action that re-checks a backup against its
 recorded checksums. For a cloud backup, verifying checks that every file is present
 and the right size rather than re-reading all of it — a full re-check would mean
@@ -242,7 +245,7 @@ Siril rebuilds every time you stack. Your catalog, notes, subs, stacks, finished
 renders and past processing runs are all included.</p>
 </blockquote>
 <p>Next: <strong><a href="planning.html">Session planning →</a></strong></p></article>
-    <p class="foot">M110 v1.0.0-beta.1 · <a href="https://github.com/mjm1138/m110">source</a> · <a href="/docs/">other versions</a></p>
+    <p class="foot">M110 v1.0.0-beta.2 · <a href="https://github.com/mjm1138/m110">source</a> · <a href="/docs/">other versions</a></p>
   </main>
 </div>
 </body>

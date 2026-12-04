@@ -13,7 +13,7 @@
 <div class="shell">
   <aside class="side">
     <a class="brand" href="/"><img src="/assets/app-icon.png" alt=""><b>M110</b></a>
-    <div class="vbar"><span class="vtag">v1.0.0-beta.1</span><a href="/docs/">all versions</a></div>
+    <div class="vbar"><span class="vtag">v1.0.0-beta.2</span><a href="/docs/">all versions</a></div>
     <nav><a href="index.html">M110 — User Guide</a>
       <a href="ingest.html">Ingest & the library layout</a>
       <a href="library.html">The library & object metadata</a>
@@ -39,8 +39,8 @@ and doesn't send your library anywhere on its own: the assistant you connect run
 on your machine and reads your files directly.</p>
 <blockquote>
 <p>🔒 <strong>The assistant cannot change your library.</strong> Every tool below is read-only
-except one, and that one can only <em>create</em> a new file in a staging area you
-approve. There is no path by which an assistant edits or deletes anything you
+except that saving a plan and proposing a change can <em>create</em> a new file in a
+staging area you approve (or, if you turn that on, a new plan in <code>Plans/</code>). There is no path by which an assistant edits or deletes anything you
 made. <a href="#what-it-can-and-cant-do">More on this below</a>.</p>
 </blockquote>
 <h2 id="contents">Contents</h2>
@@ -108,11 +108,11 @@ good behaviour — the server contains no code that can alter or remove an exist
 file, and M110's test suite proves it: the code that <em>does</em> write is in a separate
 module the server has no way to reach, and a test fails the build if that ever
 stops being true.</p>
-<p><strong>It can create one kind of thing: a new file, and only a plan.</strong> The single
-exception to read-only is saving an observing plan. By default that lands in a
-staging area for you to accept (see <a href="#reviewing-what-it-hands-you">below</a>); if you
-tick <em>Let the assistant save plans straight to <code>Plans/</code></em> it goes there directly.
-Either way it can only ever <strong>add</strong> a file, in that one folder: if a plan of the
+<p><strong>It can create new files, and only two kinds: a plan, or a proposal.</strong> Saving an
+observing plan, and proposing a change, are the only exceptions to read-only. Both
+land in a staging area for you to review (see <a href="#reviewing-what-it-hands-you">below</a>);
+if you tick <em>Let the assistant save plans straight to <code>Plans/</code></em>, a plan goes there
+directly instead. Either way it can only ever <strong>add</strong> a file: if a plan of the
 same name already exists, the new one is saved alongside it under a numbered name
 rather than replacing it.</p>
 <p><strong>Changes are proposed, never applied.</strong> When an assistant suggests pinning a
@@ -168,7 +168,8 @@ reports the answer.</p>
 <hr />
 <h2 id="tools-what-it-can-look-at">Tools — what it can look at</h2>
 <p>Nineteen operations, grouped by what you'd ask for. <strong>Every one is read-only except
-<em>Save field guide</em></strong>, which can only create a new file.</p>
+<em>Save field guide</em> and the <em>Propose…</em> tools</strong>, which can only create a new file in
+the staging area.</p>
 <h3 id="getting-oriented">Getting oriented</h3>
 <table>
 <thead>
@@ -322,7 +323,10 @@ you imported a session, or retuned the weights yourself — you see the current
 consequence, not a stale one.</p>
 <p>If you'd rather skip the queue for plans, tick <strong>Let the assistant save plans
 straight to <code>Plans/</code></strong> in Settings › Assistant. That only affects saved plans,
-and only ever creates new files.</p>
+and only ever creates new files. A plan can be at most 2 MB, as in the queue. There
+is also a ceiling you are unlikely to meet: once your <code>Plans/</code> folder holds 2000
+files or 512 MB, new plans from the assistant wait in the queue again until you
+clear some out.</p>
 <hr />
 <h2 id="troubleshooting">Troubleshooting</h2>
 <p><strong>"The assistant can't see my library."</strong> Almost always <code>M110_DATA_ROOT</code> pointing at
@@ -340,7 +344,7 @@ their config only at startup. If it still fails, Settings › Assistant shows a
 status line explaining what's wrong.</p>
 <hr />
 <p>Back to the <strong><a href="index.html">User Guide contents</a></strong>.</p></article>
-    <p class="foot">M110 v1.0.0-beta.1 · <a href="https://github.com/mjm1138/m110">source</a> · <a href="/docs/">other versions</a></p>
+    <p class="foot">M110 v1.0.0-beta.2 · <a href="https://github.com/mjm1138/m110">source</a> · <a href="/docs/">other versions</a></p>
   </main>
 </div>
 </body>
