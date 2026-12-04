@@ -588,3 +588,36 @@ def test_an_autosave_is_not_mistaken_for_the_master(tmp_path, monkeypatch):
                  "M_15_wizardstack_AW12_adj_sat.fits"):
         assert astrowizard.is_autosave(base / step)
         assert not astrowizard.is_master(base / step)
+
+
+def test_pictures_saved_beside_a_master_are_not_offered_as_a_finish(
+        tmp_path, monkeypatch):
+    """StackingWizard 1.1 saves `<master>_field_map.jpg` beside every mosaic, and
+    1.0's optional frames-deep map is `<master>_depth.png`. A loose raster is a
+    deliverable by default here, so both were offered — ticked, and as hero
+    candidates — on a sandbox that held no finish at all (2026.11.28 build)."""
+    target, base, _ = _with_raw_lights(tmp_path, monkeypatch)
+    mosaic = "M_31_mosaic_wizardstack_8f.fits"
+    asides = ("M_31_mosaic_wizardstack_8f_field_map.jpg",
+              "M_15_wizardstack_depth.png",
+              "M_15_wizardstack_Depth.PNG")
+    for name in (MASTER, mosaic, "M_15_HDR_wizardstack_2f.fits", *asides):
+        (base / name).write_text(name)
+    for name in asides:
+        assert astrowizard.is_master_aside(base / name)
+    assert astrowizard.is_master(base / "M_15_HDR_wizardstack_2f.fits")
+    assert not astrowizard.scan_finished(target).items
+    assert not astrowizard.has_unimported_output(target)
+
+    # the user's own export, even one that happens to say "depth", is still theirs
+    (base / "M31 depth.png").write_text("a finish")
+    assert not astrowizard.is_master_aside(base / "M31 depth.png")
+    plan = astrowizard.scan_finished(target)
+    assert {i.name for i in plan.items if i.kind == "render"} == {"M31 depth.png"}
+    assert [pathlib.Path(h).name for h in plan.hero_candidates] == ["M31 depth.png"]
+
+    # …and the sweep after that import leaves each picture beside its master
+    astrowizard.apply_import(target, [i.src for i in plan.items], cleanup="archive")
+    for name in asides:
+        assert (base / name).is_file()
+    assert not (config.stacks_dir(target) / asides[0]).exists()
