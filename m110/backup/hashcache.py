@@ -52,6 +52,17 @@ def hash_file(path: Path) -> str:
     return h.hexdigest()
 
 
+def _i64(v: int) -> int:
+    """Fold a stat field into SQLite's signed 64-bit INTEGER (#234).
+
+    Windows' `st_dev` is the volume's 64-bit serial (about half are >= 2**63) and
+    ReFS's `st_ino` is a 128-bit file ID; binding either raises OverflowError.
+    Masking to 64 bits and reinterpreting as signed keeps every value a POSIX
+    system reports unchanged, so existing cache rows still hit."""
+    v &= (1 << 64) - 1
+    return v - (1 << 64) if v >= 1 << 63 else v
+
+
 def cache_path() -> Path:
     return config.APP_CONFIG_DIR / CACHE_FILENAME
 
@@ -102,8 +113,9 @@ class HashCache:
             row = self._conn.execute(
                 "SELECT sha256 FROM hashes WHERE path=? AND size=? AND mtime_ns=? "
                 "AND inode=? AND dev=?",
-                (key, st.st_size, st.st_mtime_ns, st.st_ino, st.st_dev)).fetchone()
-        except sqlite3.Error:
+                (key, st.st_size, st.st_mtime_ns, _i64(st.st_ino),
+                 _i64(st.st_dev))).fetchone()
+        except (sqlite3.Error, OverflowError):
             return None
         if row is None:
             return None
@@ -119,10 +131,10 @@ class HashCache:
                 "VALUES(?,?,?,?,?,?,?) ON CONFLICT(path) DO UPDATE SET "
                 "size=excluded.size, mtime_ns=excluded.mtime_ns, inode=excluded.inode, "
                 "dev=excluded.dev, sha256=excluded.sha256, seen=excluded.seen",
-                (str(path), st.st_size, st.st_mtime_ns, st.st_ino, st.st_dev, sha,
-                 int(time.time())))
+                (str(path), st.st_size, st.st_mtime_ns, _i64(st.st_ino),
+                 _i64(st.st_dev), sha, int(time.time())))
             self._bump()
-        except sqlite3.Error:
+        except (sqlite3.Error, OverflowError):
             pass
 
     def forget(self, path: Path) -> None:

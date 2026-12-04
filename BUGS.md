@@ -1395,6 +1395,18 @@ dark from the 20 matching raw 30 s darks and calibrated with it.
 
 ## Backup & restore  *(→ ROADMAP item 10)*
 
+- [x] **Cloud backup failed on Windows: OverflowError storing `st_dev`** (#234, done
+  2026-12-04). `hashcache.HashCache` binds `st_ino`/`st_dev` into signed 64-bit
+  SQLite INTEGER columns. On Windows (Python 3.12+) `st_dev` is the volume's 64-bit
+  serial, about half of which are >= 2**63, and ReFS's `st_ino` is a 128-bit file
+  ID; the bind raised `OverflowError`, which `_lookup`/`remember` didn't catch, so
+  every pooled (S3/cloud) run aborted. Mirrored backups don't use the cache. Fix:
+  `_i64` masks to 64 bits and reinterprets as signed (identity below 2**63, so
+  existing rows still hit; no schema change), and both methods also catch
+  `OverflowError`, keeping the "degrades to plain hashing" promise. Tests:
+  `test_backup_hashcache.py::test_windows_sized_dev_and_inode_are_cached_not_fatal`,
+  `::test_posix_sized_ids_are_stored_unchanged`.
+
 - [x] **Restore joined manifest paths to the target with no containment check** (done
   — readability audit R-BACKUP-PUBLISH-8, 2026-12-03). `pooled.restore` and
   `mirrored.restore` did `dst = dest_dir / rel` for every selected manifest key, and

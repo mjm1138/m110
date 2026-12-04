@@ -10,6 +10,15 @@ changes a **user** would notice, per release.
 
 ## [Unreleased]
 
+### Fixed
+- **Cloud backups failed straight away on some Windows PCs** with "OverflowError:
+  Python int too large to convert to SQLite INTEGER". Windows gives each drive a
+  random 64-bit serial number, and about half of them were too large for the
+  record M110 keeps of files it has already hashed. Cloud backups now run on those
+  drives, and if that record ever can't be used, the backup carries on by
+  re-reading the files instead of stopping. Folder backups were not affected
+  (#234).
+
 ## [1.0.0-beta.2] - 2026-12-04
 
 ### Security
