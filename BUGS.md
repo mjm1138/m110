@@ -309,6 +309,21 @@ Legend: `[ ]` open · `[~]` partially done
   revisiting only if a cheap structural signal turns up — the file sits *inside*
   `archive/<ts>/` beside genuine output, so place doesn't distinguish it.
 
+- [x] **StackingWizard's field map and frames-deep map were offered as a finish**
+  (done — `fix/sw-side-files`). StackingWizard 1.1 (2026.11.28) saves
+  `<master>_field_map.jpg` beside every mosaic master (`wizard_fieldmap.path_for`:
+  the master's name with `_field_map.jpg` in place of `.fits`), and 1.0's optional
+  Workbench switch saves `<master>_depth.png` (votes per pixel). Both are loose
+  rasters in `astrowizard/`, which is a deliverable by default there, so Import
+  finished work offered them ticked and as hero candidates — reproduced on a scratch
+  root against the shipped names. Fix: `astrowizard.is_master_aside` (master token
+  in front of one of the two suffixes, so a user's `M31 depth.png` is still theirs)
+  joins `skip_file` and `archive_keep`, so the maps are never offered and stay
+  beside their master through the sweep. They are not filed into `stacks/` with the
+  master: that tier is FITS for the status read. The 1.1 HDR stack,
+  `<obj>_HDR_wizardstack_<n>f.fits`, already matched `is_master`. Regression test in
+  `tests/test_astrowizard.py`; the corpus's M81 carries the case.
+
 - [x] **An AstroWizard export that kept the `_AW<n>_` token was invisible to
   import** (done — `fix/astrowizard-export-autosave`). `astrowizard.is_autosave`
   matched `_AW\d+_` anywhere in the name, and `SANDBOX.skip_file` runs *before*
@@ -413,6 +428,26 @@ Legend: `[ ]` open · `[~]` partially done
   their site's summary "Not yet supported" lists — they go stale and contradicted the
   dated beta notes on camera RAW for over a month; trust the dated notes.
 
+  **Re-verified against 2026.11.28** (SW 1.1 (beta) "Light and Shade", bundle dated
+  2026-11-27; 1.0 "The Spellbook" 2026-11-14 and 1.0.1 2026-11-18 in between, all
+  in the site changelog, none touching folder hand-off): still no. `Info.plist`
+  declares no document or URL types; none of the ten code units (new:
+  `wizard_core`, `wizard_fieldmap`, `wizard_merge`, `wizard_selftest`,
+  `wizard_update`) reads `argv`; the Apple-event hooks are still only
+  `::tk::mac::Quit` and `::tk::mac::ReopenApplication`; `pick_folder` still seeds
+  `initialdir` from `last_folder`, and `settings.json` keeps the same four keys.
+  The site's "Not built yet" list still carries the parent-folder line.
+  **One new environment variable, and it is not a hand-off:** 1.0 added
+  `wizard_selftest`, imported by the frozen entry, which reads
+  `STACKINGWIZARD_SELFTEST=<night folder>` (plus `_OUT` for a JSON result file and
+  `_LIMIT` for a timeout). Set, the app holds its settings in memory (the user's
+  saved Workbench is neither read nor written), answers every question box itself,
+  parks its window off-screen and translucent, drives pick-folder → Looking Glass →
+  Begin the Stack, writes the result and quits. Its own docstring says nobody but
+  their build bench is expected to set it. That makes it an unattended stacking run
+  on default settings, not "open on this folder", and a private test seam besides —
+  not a route for us. The env-var row of the table below is amended accordingly.
+
   **The whole input surface, swept on the 2026.10.31 build — one folder picker and
   nothing else.** Earlier passes only ruled out arguments and the `odoc`/URL routes,
   which left "is there some *other* stable hook?" open; it is now closed, so don't
@@ -425,7 +460,7 @@ Legend: `[ ]` open · `[~]` partially done
   | Finder "Open With" / Dock drop | no `CFBundleDocumentTypes`, no `::tk::mac::OpenDocument` |
   | URL scheme | no `CFBundleURLTypes` |
   | AppleScript / `osascript` / `.sdef` | zero hits — no scripting support |
-  | Environment variables | all 7 `environ` reads accounted for, none an input (below) |
+  | Environment variables | all 7 `environ` reads accounted for, none an input (below); 2026.11.28 adds `STACKINGWIZARD_SELFTEST`, a bench-only unattended run (above) |
   | IPC / socket / single-instance | none; `psutil` only reports RAM + core count |
   | Watch / drop folder | none; `watch` is the UI label "watch the night build" |
   | Recent-folders list | none; `recent` is a section header in the Fellowship file |

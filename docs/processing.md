@@ -312,10 +312,15 @@ your finish afterwards.
 The stack is named `<object>_wizardstack.fits`, and you may get more than one: a
 mono or filtered night produces **one stack per filter**, a mosaic lands as
 `<object>_mosaic_wizardstack_<n>f.fits`, and combining several nights writes
-`<object>_combined_wizardstack.fits`. M110 recognises all of them.
+`<object>_combined_wizardstack.fits`. An HDR stack from several exposure lengths
+is `<object>_HDR_wizardstack_<n>f.fits`, saved beside each length's own stack. M110
+recognises all of them.
 
 M110 treats those stacks as the folder's *input*, so tidying up after a finish never
-archives them. Re-finish as often as you like; the stacks stay put.
+archives them. Re-finish as often as you like; the stacks stay put. The same goes
+for the pictures StackingWizard saves beside a stack: the field map of a mosaic
+(`…_field_map.jpg`) and the optional frames-deep map (`…_depth.png`). They are not
+offered as finished images.
 
 Three things worth knowing:
 

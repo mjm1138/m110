@@ -360,7 +360,7 @@ artifact every time a cheap one is redone.
   Launch it through `launch._launch_macos` / `_child_env` like Siril, or the
   two-Qt and responsible-process failures apply.
 - **StackingWizard still takes no arguments** — re-verified against the 2026.08.27,
-  2026.10.05, 2026.10.20, 2026.10.25 and 2026.10.31 builds; no `argv`, no document types, no URL types, and
+  2026.10.05, 2026.10.20, 2026.10.25, 2026.10.31 and 2026.11.28 (1.1) builds; no `argv`, no document types, no URL types, and
   no Apple event that carries a path (2026.10.20 added `::tk::mac::Quit` and
   `::tk::mac::ReopenApplication` only — see [`BUGS.md`](BUGS.md)). Its folder
   picker seeds `initialdir` from `last_folder` in
@@ -407,6 +407,19 @@ artifact every time a cheap one is redone.
   carries *"Pointing at a parent folder and letting the wizard handle each night
   inside it"* — our use case, acknowledged upstream as a known gap, which makes this
   a vote for something already on their list rather than a new request.
+  **Checked again on 2026.11.28** (both apps now numbered: 1.0 on 11-14, 1.1 on
+  11-28): no trigger fired. The one new outside input is `STACKINGWIZARD_SELFTEST`, a
+  bench-only unattended stack on in-memory default settings — not a folder hand-off
+  (details in [`BUGS.md`](BUGS.md)). What did change on the import side: SW 1.1
+  saves `<master>_field_map.jpg` beside every mosaic (and 1.0 an optional
+  `<master>_depth.png`), now kept out of import by `astrowizard.is_master_aside`; HDR
+  stacks are `<obj>_HDR_wizardstack_<n>f.fits` beside each length's own stack, so
+  one night yields still more masters; the Handoff now sends whole broadband +
+  narrowband sets straight to AstroWizard. AstroWizard 1.0's save window now suggests
+  `<OBJECT>_final` / `<OBJECT>_starless` instead of the step name, so the
+  `…_AW23_final` export case (BUGS.md) becomes rarer — the handling stays, for older
+  builds and users who type over it — and its new optional "Working files" folder
+  can move the `_AW<n>_` chain out of `astrowizard/` altogether.
 - **A sandbox that hardlinks a directory of frames must say so in
   `config.SANDBOX_LINKED_INPUTS`.** AstroWizard as scoped links a single file —
   `stacking.apply_handoff` hardlinks the stack into `astrowizard/` root — so its

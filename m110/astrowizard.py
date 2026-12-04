@@ -121,7 +121,8 @@ def _not_output(child: Path) -> bool:
     """Files in the sandbox that are never importable output: the master this
     workflow works *from* (handed off, or stacked here by StackingWizard), and
     AstroWizard's per-step autosaves."""
-    return is_handoff(child) or is_master(child) or is_autosave(child)
+    return (is_handoff(child) or is_master(child) or is_autosave(child)
+            or is_master_aside(child))
 
 
 #: StackingWizard's auto-written stack: `<object>_wizardstack.fits`, or
@@ -149,14 +150,37 @@ def is_master(child: Path) -> bool:
             and child.suffix.lower() in (".fits", ".fit"))
 
 
+#: Pictures StackingWizard saves *beside* a master, named from it:
+#: `<master>_field_map.jpg` (every mosaic, since 1.1 — panels outlined and
+#: numbered, `wizard_fieldmap.path_for`) and `<master>_depth.png` (the optional
+#: frames-deep map, 1.0 — votes per pixel). Machine-named, like the master.
+_ASIDE_SUFFIXES = ("_field_map.jpg", "_depth.png")
+
+
+def is_master_aside(child: Path) -> bool:
+    """True for a picture StackingWizard wrote beside a master.
+
+    They are diagnostics of the stack, not a finish: a loose raster is a
+    deliverable by default here, so without this a mosaic's field map was offered
+    as a finished image, ticked, and eligible as the object's hero. Matched on the
+    whole machine-made name — the master's token in front, the suffix at the end —
+    so a user's `M31 depth.png` export is still theirs."""
+    name = child.name.lower()
+    for suffix in _ASIDE_SUFFIXES:
+        if name.endswith(suffix):
+            return MASTER_TOKEN in name[:-len(suffix)]
+    return False
+
+
 def _archive_keep(child: Path) -> bool:
     """What survives the sweep: prior archived runs, the linked frames, and
-    whichever master this run works from — handed off, or stacked in place.
+    whichever master this run works from — handed off, or stacked in place —
+    with the pictures StackingWizard saved beside it.
 
     Sparing the master is the whole reason two tools can share one directory; see
     the module docstring."""
     return (child.name in ("archive", LIGHTS_DIRNAME)
-            or is_handoff(child) or is_master(child))
+            or is_handoff(child) or is_master(child) or is_master_aside(child))
 
 
 #: Where StackingWizard finds frames. Literally `lights/`, like Siril's, because
