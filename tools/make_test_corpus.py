@@ -403,6 +403,18 @@ def build(out: Path):
     ra, dec = C("m81")
     _lights("M81", "M81", ra, dec, 20, "IRCUT", base + timedelta(days=1), 15, 400)
     _seestar_stack("M81", "M81", ra, dec, 80, 20, "IRCUT", base + timedelta(days=1, hours=1), 500)
+    # …and a finish waiting in its `astrowizard/` folder, as StackingWizard 1.1
+    # leaves it: the mosaic master, the `_field_map.jpg` it saves beside every
+    # mosaic, the optional `_depth.png` frames-deep map, then the user's
+    # AstroWizard export. Import finished work (AstroWizard) must offer the export
+    # and the master — never the two maps as finished images or heroes.
+    aw = config.astrowizard_dir("M81")
+    _stack_fits(aw / "M81_mosaic_wizardstack_4f.fits", "M81", ra, dec, 20, "IRCUT",
+                base + timedelta(days=1, hours=2), 510, frames=15,
+                history=["StackingWizard"])
+    _png(aw / "M81_mosaic_wizardstack_4f_field_map.jpg", 511)
+    _png(aw / "M81_mosaic_wizardstack_4f_depth.png", 512)
+    _png(aw / "M81_final.png", 513)
 
     # M101 — the #110 `rejected/` demo. It gets a sandbox built by hand FIRST,
     # hardlinking all 18 subs, and only then are two of them rejected — so the store
@@ -939,6 +951,12 @@ def verify(out: Path):
     config.set_data_root(out)
     sessions = scan_sessions.scan()
     objs = {s["object_dir"] for s in sessions}
+
+    # M81's astrowizard/: StackingWizard's field map + depth map stay out of import.
+    from m110 import astrowizard
+    m81 = {(i.name, i.kind) for i in astrowizard.scan_finished("M81").items}
+    assert m81 == {("M81_final.png", "render"),
+                   ("M81_mosaic_wizardstack_4f.fits", "stack")}, m81
     print(f"  sessions parsed: {len(sessions)} across {len(objs)} folders {sorted(objs)}")
 
     # 2nd device: M42 captured with a Dwarf 3 → `.fits` lights + stacked-16 stack.

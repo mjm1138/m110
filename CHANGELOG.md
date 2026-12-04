@@ -18,6 +18,13 @@ changes a **user** would notice, per release.
   `plan_stackhammer` failed before showing anything. They now plan the folder and
   say which folders make up the split. Folders that aren't part of a split were
   never affected. ([#235](https://github.com/mjm1138/m110/issues/235))
+- **Cloud backups failed straight away on some Windows PCs** with "OverflowError:
+  Python int too large to convert to SQLite INTEGER". Windows gives each drive a
+  random 64-bit serial number, and about half of them were too large for the
+  record M110 keeps of files it has already hashed. Cloud backups now run on those
+  drives, and if that record ever can't be used, the backup carries on by
+  re-reading the files instead of stopping. Folder backups were not affected
+  (#234).
 
 ## [1.0.0-beta.2] - 2026-12-04
 
@@ -98,6 +105,13 @@ changes a **user** would notice, per release.
   secret key in your system keychain (never in settings), and the page now says so.
 
 ### Fixed
+- **StackingWizard's field maps no longer show up as finished images.**
+  StackingWizard 1.1 saves a field map (`…_field_map.jpg`) beside every mosaic it
+  stacks, and can also save a frames-deep map (`…_depth.png`). If you stacked in
+  your object's `astrowizard/` folder, **Import finished work** offered both as
+  finished images, ticked, and could pick one as the object's hero. They are now
+  treated as part of the stack: never offered, and left beside it when M110 tidies
+  the folder after an import.
 - **Sync is fast again.** On a large library, every Sync had slowed back down to
   well over 10 seconds, and the window froze for a few seconds as it finished. The
   biggest costs were re-reading every N.I.N.A. frame on every Sync, re-reading a
