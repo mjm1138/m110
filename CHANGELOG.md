@@ -87,6 +87,13 @@ changes a **user** would notice, per release.
   secret key in your system keychain (never in settings), and the page now says so.
 
 ### Fixed
+- **StackingWizard's field maps no longer show up as finished images.**
+  StackingWizard 1.1 saves a field map (`…_field_map.jpg`) beside every mosaic it
+  stacks, and can also save a frames-deep map (`…_depth.png`). If you stacked in
+  your object's `astrowizard/` folder, **Import finished work** offered both as
+  finished images, ticked, and could pick one as the object's hero. They are now
+  treated as part of the stack: never offered, and left beside it when M110 tidies
+  the folder after an import.
 - **Sync is fast again.** On a large library, every Sync had slowed back down to
   well over 10 seconds, and the window froze for a few seconds as it finished. The
   biggest costs were re-reading every N.I.N.A. frame on every Sync, re-reading a

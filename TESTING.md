@@ -172,7 +172,7 @@ What it contains (and what each fixture exercises):
 | Fixture | Tests | Area |
 |---|---|---|
 | `M51` (lights ×2 nights + Seestar stack + real journal notes) | gallery / hero / sessions / journal feed + detail notes | §2.3 |
-| `M81` (lights + stack + notes) | captured-with-stack vs captured-lights-only (no gallery) | §2.3 |
+| `M81` (lights + stack + notes; an `astrowizard/` folder holding a StackingWizard mosaic master, its `_field_map.jpg` and `_depth.png`, and an export `M81_final.png`) | captured-with-stack vs captured-lights-only (no gallery); **Import finished work (AstroWizard)** offers the export + master but never the two maps | §2.3, §2.4 |
 | **`M101`** (18 lights, a `siril/` sandbox hardlinking **all 18**, then **2 moved to `rejected/`**) | the **#110 exclusion tier**, shipped mid-rejection: the sandbox pre-dates the rejection, so the first Refresh has real work to do (`processing.reconcile_rejected` prunes exactly those 2 links). Integration/sessions already exclude the pair; the frames are still on disk | §2.4 |
 | **`M42`** (**DwarfLab Dwarf 3**: Duo-Band **`.fits`** lights + an in-app `stacked-16_*.fits` stack + `stacked.jpg`) | the **`.fits`** extension end-to-end (sessions + rendering), a **narrowband** filter, a 2nd device in the store; `stacked.jpg` is force-curated **finished** → the detail **Finished / Working** split (#17) | §2.2, §2.3 |
 | **`M13`** (globular cluster: lights + Seestar stack) | object-**type** variety (the corpus is otherwise galaxies + nebulae) — the prioritizer type-weights + a non-galaxy hero | §2.6 |
@@ -1145,6 +1145,11 @@ m110-stack "<copy>" --run --handoff
 - [ ] **Stack in StackingWizard…** launches StackingWizard and reveals the
       `astrowizard/` folder — it takes no arguments at all, so revealing the folder
       is the whole of the hand-off.
+- [ ] Open M81 → **Import finished work** (AstroWizard): it offers `M81_final.png`
+      and the `…_wizardstack_4f.fits` master, and **not** the
+      `…_field_map.jpg` / `…_depth.png` StackingWizard saved beside it. Import with
+      tidy-up: both maps are still in `astrowizard/` beside the master, and neither
+      became the hero.
 
 ---
 
