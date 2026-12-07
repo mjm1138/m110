@@ -31,7 +31,7 @@ from m110.ui.widgets import (
     StatusPillDelegate, STATUS_ROLE, STATUS_TOOLTIP, make_numeric,
     ThumbnailLoader, RowThumbnails, ROW_THUMB_SIZE,
     working_dirs_for_slug, add_siril_actions, launch_siril, mono_font,
-    add_rematch_actions, rematch_targets_for_slug,
+    add_rematch_actions, rematch_targets_for_slug, add_target_actions,
     connect_context_menu, make_search_field, make_view_switcher, restyle_view_switcher, header_group,
 )
 
@@ -823,6 +823,9 @@ class CatalogPage(QWidget):
         # an object worth re-calibrating with new darks needn't be in its queue.
         rematch_acts = add_rematch_actions(menu, rematch_targets_for_slug(slug))
         menu.addSeparator()
+        target_acts = add_target_actions(menu, targets_for_slug(slug))
+        if target_acts:
+            menu.addSeparator()
         published = entry.get("publish", True) is not False
         publish_act = menu.addAction(
             "Exclude from Publishing" if published else "Include in Publishing")
@@ -835,7 +838,7 @@ class CatalogPage(QWidget):
         menu.addSeparator()
         remove_act = menu.addAction("Remove from Library")
         return menu, {"fill": fill_act, "online": online_act, "process": process_acts,
-                      "rematch": rematch_acts,
+                      "rematch": rematch_acts, "target": target_acts,
                       "publish": publish_act, "pin": pin_act, "depri": depri_act,
                       "remove": remove_act, "published": published, "state": state}
 
@@ -858,6 +861,8 @@ class CatalogPage(QWidget):
             launch_siril(self, act["process"][chosen])
         elif chosen in act["rematch"]:
             self.open_rematch(act["rematch"][chosen])
+        elif chosen in act["target"]:
+            self.open_target(act["target"][chosen])
         elif chosen is act["publish"]:
             self._toggle_publish(slug, not act["published"])
         elif chosen is act["pin"]:
@@ -866,6 +871,12 @@ class CatalogPage(QWidget):
             self._set_pin(slug, None if state == pins.DEPRIORITIZE else pins.DEPRIORITIZE)
         elif chosen is act["remove"]:
             self._remove_one(slug)
+
+    def open_target(self, target: str) -> None:
+        """Preview, then confirm, merging or renaming one capture target (#241);
+        a change syncs the store (`dirty`)."""
+        from m110.ui.target_dialog import open_target_dialog
+        open_target_dialog(self, target, on_changed=lambda _dest: self.dirty.emit())
 
     def open_rematch(self, target: str) -> None:
         """Preview, then confirm, re-matching one capture target's calibration."""

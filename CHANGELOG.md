@@ -10,6 +10,24 @@ changes a **user** would notice, per release.
 
 ## [Unreleased]
 
+### Added
+- **Merge or rename a capture target from the app.** A capture filed under the
+  wrong name (the Cat's Eye saved as `C 6` beside your `NGC 6543`, or `M 31`
+  next to `M31`) used to need moving folders by hand. Select the object and choose
+  **Object › Merge or Rename Capture Target…** (also on the right-click menu). Type
+  a new name to rename the folder, or pick another capture target to merge into;
+  M110 suggests the object's main catalog name. You see every change before
+  anything moves. Frames, stacks and finished work come along, a file that
+  clashes with a different one of the same name is kept beside it, and the two
+  journals are combined rather than one replacing the other (the destination's
+  name and caption win, the other's hero pick and notes are added, and anything
+  that disagreed is kept as a comment). Siril working folders, archived runs and
+  hand-edited presets are kept. M110 refuses while a stack is running or Siril is
+  working inside the folder, and before a merge it asks you to import any
+  finished work still waiting in the old folder. Future imports under the old
+  name go to the new one unless you untick that.
+  ([#241](https://github.com/mjm1138/m110/issues/241))
+
 ### Fixed
 - **Planning a Stackhammer stack crashed on a filter split into several job
   folders.** When M110 splits one filter's lights into job folders because they
