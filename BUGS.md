@@ -1760,11 +1760,16 @@ is a release blocker for 0.3.0-beta.1 except F8, which is one line.
 
 ## Packaging & release
 
-- [ ] **`tools/release.py` macos phase dies if the Mac sleeps during notarization.** ([#246](https://github.com/mjm1138/m110/issues/246))
+- [x] **`tools/release.py` macos phase dies if the Mac sleeps during notarization.** ([#246](https://github.com/mjm1138/m110/issues/246))
   v0.2.0-beta.8: the .app notarized, but the DMG's `notarytool submit --wait` was cut
-  off by sleep and the DMG was never submitted. Fix: run the phase (at least the
-  notarize step) under `caffeinate -i`. Recovery today: submit/staple/upload the DMG by
-  hand, then `--resume-from verify` — **not** `--resume-from macos`, which rebuilds.
+  off by sleep and the DMG was never submitted. **Fixed 2026-12-08:** the whole macos
+  phase (build + both notarizations + staple) runs inside `release.stay_awake()`, which
+  holds `caffeinate -i -s -w <release.py pid>` and releases it on exit, failure
+  included; `-w` drops it if the script dies. Closing a laptop lid still sleeps it.
+  Tested on the command line built and its span (`tests/test_release_awake.py`); CI
+  can't notarize. Recovery if a DMG notarization is still cut off: RELEASING.md →
+  "If the macOS phase dies mid-notarization" (`--resume-from upload`/`verify`, never
+  `--resume-from macos`, which rebuilds).
 
 - [x] **The macOS .app launched as a background app — no menu bar, no Dock icon, absent
   from Force Quit** (done — `fix/macos-background-only`). `BUNDLE` inherits `console`
