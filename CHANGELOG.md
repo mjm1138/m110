@@ -28,6 +28,21 @@ changes a **user** would notice, per release.
   name go to the new one unless you untick that.
   ([#241](https://github.com/mjm1138/m110/issues/241))
 
+### Security
+- **The notes writer now checks where it writes.** Saving an object's notes
+  (from the inspector, the assistant's accepted journal entry, or a capture-target
+  merge) writes `Objects/<object>/journal.md`. The folder name came from the
+  object's Library entry, and the writer itself didn't check it, so a name such as
+  `..` would have put the file one level above `Objects/` (still inside your data
+  folder), and on Windows a name containing `\` could have pointed it further
+  away. Nothing in M110 could produce such a name: every caller only accepts an
+  object already in your Library, and Library names come from folder names
+  M110 has already cleaned. It would have taken someone editing your Library file
+  by hand. We know of no case of it happening. The writer now refuses any name
+  that isn't one ordinary folder directly inside `Objects/`, and writes nothing.
+  Details in [`docs-archive/SECURITY_ASSESSMENT.md`](docs-archive/SECURITY_ASSESSMENT.md)
+  F9. ([#244](https://github.com/mjm1138/m110/issues/244))
+
 ### Fixed
 - **A failed stack's log was lost as soon as you tried again.** `m110-stack`
   (Siril or Stackhammer) writes its logs to the same file names on every run, so
