@@ -422,6 +422,23 @@ artifact every time a cheap one is redone.
   `…_AW23_final` export case (BUGS.md) becomes rarer — the handling stays, for older
   builds and users who type over it — and its new optional "Working files" folder
   can move the `_AW<n>_` chain out of `astrowizard/` altogether.
+- **StackingWizard HDR and calibration: no prep change needed (checked 2026-12-05,
+  SW 1.1).** SW's HDR lever (off by default, Workbench) turns "a night shot at two
+  or more exposure lengths" into one HDR stack, sorting frames by header. So it wants
+  every length in one folder, and `astrowizard.prepare_lights` already links every
+  light sub flat into `astrowizard/lights/`. Only Siril's prep splits (by filter and
+  calibration subset). SW also calibrates by itself: it header-sorts darks/flats/bias,
+  matches darks by exposure + gain, picks library darks by nearest temperature, and
+  without darks repairs hot pixels from the night's own frames. M110 links lights
+  only, which is right as is: Seestar-app subs are already dark-subtracted on the
+  device (no darks in the folder = no second subtraction), and raw N.I.N.A. subs
+  still stack, just uncorrected, so don't keep them out. **Post-1.0 idea, not
+  filed:** link `calibration.match_for_target` masters into `astrowizard/` for
+  frames with `darks_applied` false, as Siril's prep does. Two guards: never link a
+  dark for Seestar-app frames (double subtraction), and only link frames whose
+  IMAGETYP says dark/flat/bias, because SW 1.0.1 keeps anything headed "light" as a
+  light. Sources: [stackingwizard.html](https://astrowizard.lukomatico.com/stackingwizard.html),
+  [changelog](https://astrowizard.lukomatico.com/changelog.html).
 - **A sandbox that hardlinks a directory of frames must say so in
   `config.SANDBOX_LINKED_INPUTS`.** AstroWizard as scoped links a single file —
   `stacking.apply_handoff` hardlinks the stack into `astrowizard/` root — so its
