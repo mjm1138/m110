@@ -269,7 +269,7 @@ def _run_dirs(sandbox: "Sandbox", target: str) -> list[Path]:
         return []
     try:
         subs = sorted(p for p in base.iterdir()
-                      if p.is_dir() and p.name != "archive")
+                      if p.is_dir() and p.name not in ("archive", FAILED_LOGS_DIRNAME))
     except OSError:
         subs = []
     return [base] + subs
@@ -317,6 +317,118 @@ def describe_runs(runs) -> str:
                    f"phase: {r.get('phase', '?')}, started {since}). If no stack "
                    f"is actually running, delete {r.get('marker')}.")
     return " ".join(out)
+
+
+# ── a failed run's logs (#243) ───────────────────────────────────────────────
+# `m110-stack` writes its logs to fixed names in the working dir and truncates
+# them on every run, so the evidence for *why* a run failed lasted only until the
+# retry — the first thing anyone does. A run that does not succeed therefore
+# copies its logs into `failed-logs/<ts>/` on the way out. Copied, not moved: the
+# failure message has just printed the live log's path, and it must stay true.
+#
+# * **Only failures.** A successful run's log describes a stack that exists; it
+#   stays in place until the next run overwrites it (or an import sweeps it into
+#   `archive/<ts>/` with the rest of the run), as before.
+# * **Bounded.** Keep the newest `FAILED_LOGS_KEEP` per working dir, pruned
+#   whenever one is filed. Same containment as `prune_archives`: only directories
+#   whose *name* parses as our timestamp are candidates, ordered by that name.
+# * **Not authored work.** `backup.scope` leaves `failed-logs/` out of every tier,
+#   and the import sweep leaves it where it is (`siril._ARCHIVE_KEEP`).
+# * **A killed run counts too.** A run that never reached its own cleanup (killed,
+#   machine slept and the app was quit, power loss) leaves a stale run marker;
+#   the next run files that run's logs before it truncates them.
+
+#: The per-working-dir folder a failed run's logs are copied into.
+FAILED_LOGS_DIRNAME = "failed-logs"
+#: How many failed runs' logs to keep per working dir.
+FAILED_LOGS_KEEP = 5
+#: The logs a stack run writes in its working dir: the Siril engine's three
+#: phases (`siril_stack*.log`) and Stackhammer's (`stackhammer*.log`).
+STACK_LOG_GLOBS = ("siril_stack*.log", "stackhammer*.log")
+
+
+def stale_run_started(job_dir: Path) -> float | None:
+    """The start time of a run that died without clearing its marker, or None.
+
+    Read *before* `stack_in_progress`, which removes a stale marker. A marker from
+    another host counts as live there, so it is never stale here."""
+    path = Path(job_dir) / RUN_MARKER
+    try:
+        info = json.loads(path.read_text(encoding="utf-8"))
+        pid = int(info["pid"])
+        started = float(info.get("started") or 0.0)
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return 0.0                      # garbage marker: its logs, whatever they are
+    if info.get("host") != socket.gethostname() or _pid_alive(pid):
+        return None
+    return started
+
+
+def keep_failed_logs(job_dir: Path, since: float | None = None,
+                     keep: int = FAILED_LOGS_KEEP) -> Path | None:
+    """Copy the stack logs in `job_dir` written at or after `since` (all of them
+    when None) into `<job_dir>/failed-logs/<ts>/`, then prune to the newest
+    `keep`. Returns the new folder, or None when there was no log to keep.
+
+    `since` is this machine's clock at the run's start, compared with the logs'
+    mtimes on the same machine a moment later: it tells this run's logs from an
+    earlier run's (a phase-1 failure must not file phase 3's log from last week),
+    which is a different question from the provenance mtime can't answer."""
+    job_dir = Path(job_dir)
+    cutoff = None if since is None else since - 1.0     # coarse-mtime filesystems
+    logs = []
+    for pattern in STACK_LOG_GLOBS:
+        for p in sorted(job_dir.glob(pattern)):
+            try:
+                if p.is_file() and not p.is_symlink() and (
+                        cutoff is None or p.stat().st_mtime >= cutoff):
+                    logs.append(p)
+            except OSError:
+                continue
+    if not logs:
+        return None
+    root = job_dir / FAILED_LOGS_DIRNAME
+    ts0 = datetime.now().strftime("%Y%m%d-%H%M%S")
+    ts, n = ts0, 2
+    while (root / ts).exists():
+        ts, n = f"{ts0}-{n}", n + 1
+    dest = root / ts
+    dest.mkdir(parents=True)
+    for p in logs:
+        shutil.copyfile(p, dest / p.name)
+    prune_failed_logs(job_dir, keep)
+    return dest
+
+
+def prune_failed_logs(job_dir: Path, keep: int = FAILED_LOGS_KEEP) -> int:
+    """Delete all but the newest `keep` runs under `<job_dir>/failed-logs/`.
+    Name-parsed only (a folder the user put there is never a candidate);
+    `keep <= 0` keeps everything. Returns how many were removed."""
+    root = Path(job_dir) / FAILED_LOGS_DIRNAME
+    if keep <= 0 or not root.is_dir() or root.is_symlink():
+        return 0
+    runs = sorted(d for d in root.iterdir()
+                  if d.is_dir() and not d.is_symlink() and ARCHIVE_TS_RE.match(d.name))
+    old = runs[:-keep] if keep < len(runs) else []
+    for d in old:
+        shutil.rmtree(d)
+    return len(old)
+
+
+def file_failed_logs(job_dir: Path, since: float | None, why: str) -> Path | None:
+    """`keep_failed_logs` for a CLI on its way out: says where the logs went, and
+    never lets a filing problem mask the run's own outcome."""
+    try:
+        dest = keep_failed_logs(job_dir, since)
+    except OSError as e:
+        print(f"  ! Could not keep {why} logs: {e}", file=sys.stderr, flush=True)
+        return None
+    if dest is not None:
+        print(f"Kept {why} logs in {dest} — the next attempt won't overwrite "
+              "them.", flush=True)
+    return dest
 
 
 # ── classification (shared: directory wins, then the filename vocabulary) ────

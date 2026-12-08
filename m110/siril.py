@@ -1319,6 +1319,7 @@ def prune_rejected(target: str) -> dict:
 # like next-steps.md: a run doesn't make them stale, the next prep rewrites them.
 _ARCHIVE_KEEP = ({"lights", "darks", "flats", "biases",
                   "presets", "archive", "next-steps.md",
+                  roundtrip.FAILED_LOGS_DIRNAME,
                   JOB_GROUPS_NAME, CALIBRATION_MANIFEST_NAME}
                  | config.SANDBOX_SCRATCH["siril"])
 
@@ -1327,7 +1328,8 @@ _ARCHIVE_KEEP = ({"lights", "darks", "flats", "biases",
 # `stackhammer/` (`m110.stackhammer.MAPS_DIR`) is a Stackhammer stack's
 # companions — its depth and rejection maps, FITS files that are not images to
 # import. The stack itself sits at the top of the job folder like any other.
-_SKIP_DIRS = {"lights", "process", "presets", "archive", "stackhammer"}
+_SKIP_DIRS = {"lights", "process", "presets", "archive", "stackhammer",
+              roundtrip.FAILED_LOGS_DIRNAME}
 
 SANDBOX = roundtrip.Sandbox(
     id="siril",

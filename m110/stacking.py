@@ -1247,13 +1247,25 @@ def build_ssf_stack(lights_name: str, p: Proposal, drop: list[int]) -> str:
 # --------------------------------------------------------------------------
 
 
-# "Image bkg_pp_lights_00146 did not solve" — the frame's 1-based position in
-# the sequence is the zero-padded tail of its name, and `link` ingests lights/ in
-# the same sorted order `read_frames` walks it, so that number indexes straight
-# into the frame list. The name prefix can itself contain digits, hence the lazy
-# \S*? in front: only the run of digits immediately before " did not solve" can
-# satisfy the pattern.
-_DID_NOT_SOLVE = re.compile(r"Image\s+\S*?(\d+)\s+did not solve")
+# Siril's seqplatesolve names a frame that failed by file name or by index
+# (src/algos/astrometry_solver.c, `astrometry_image_hook`):
+#
+#   "Image bkg_pp_lights_00146 did not solve"           by file name
+#   "Image bkg_pp_lights_00146 platesolved but could not be saved"
+#   "Image 146: no stars found"                         by 1-based sequence index
+#
+# For the name form, the frame's 1-based position in the sequence is the
+# zero-padded tail of its name, and `link` ingests lights/ in the same sorted
+# order `read_frames` walks it, so that number indexes straight into the frame
+# list. The name prefix can itself contain digits, hence the lazy \S*? in front:
+# only the run of digits immediately before the message can satisfy the pattern.
+# The index form is `i + 1` over the same sequence, which Siril numbers from 1,
+# so both forms land on the same scale. On a hazy night "no stars found" is most
+# of the failures (the M74 run's 26 were 15 of those and 11 "did not solve"), so
+# reading only the name form under-reported every bad night (#242).
+_FAILED_BY_NAME = re.compile(
+    r"Image\s+\S*?(\d+)\s+(?:did not solve|platesolved but could not be saved)")
+_FAILED_BY_INDEX = re.compile(r"Image\s+(\d+):\s+no stars found")
 _SOLVE_TALLY = re.compile(
     r"(\d+)\s+images successfully platesolved out of\s+(\d+)\s+included")
 
@@ -1293,7 +1305,10 @@ def parse_solve_log(text: str) -> SolveOutcome:
         pass
     if m:
         o.solved, o.included = int(m.group(1)), int(m.group(2))
-    o.failed = [int(n) for n in _DID_NOT_SOLVE.findall(text)]
+    # Solving runs multi-threaded, so the lines arrive in any order; a frame
+    # is one failure however many lines mention it.
+    o.failed = sorted({int(n) for rx in (_FAILED_BY_NAME, _FAILED_BY_INDEX)
+                       for n in rx.findall(text)})
     return o
 
 
@@ -1360,6 +1375,14 @@ def format_solve_report(o: SolveOutcome, by_night: dict[str, tuple[int, int]],
             share = f"{100 * bad / tot:3.0f}%" if tot else "  - "
             mark = "  <--" if d in culprits else ""
             out.append(f"      {d}   {bad:4d} of {tot:4d}  {share}{mark}")
+    # A failure Siril left no per-frame line for cannot be placed on a night.
+    # Say so rather than let the table pass for the whole story: advice built on
+    # an undercount reads as more optimistic than the run was.
+    unplaced = o.included - o.solved - sum(bad for bad, _ in by_night.values())
+    if unplaced > 0:
+        out.append(f"  {unplaced} failed frame{'s' if unplaced != 1 else ''} "
+                   "could not be traced to a night (Siril logged no line naming "
+                   f"{'them' if unplaced != 1 else 'it'}).")
     drops = " ".join(f"--exclude-night {d}" for d in culprits)
 
     if continuing:
@@ -2479,19 +2502,30 @@ def main() -> int:
     # this folder mid-run (`roundtrip.require_idle` / `sandbox_busy`): an import
     # between phases once swept the solved scratch into archive/ and phase 2
     # died on a sequence that was no longer there. Removed however we leave.
+    # A run that died without clearing its marker failed too: file its logs
+    # before this run truncates them (#243). Read before `stack_in_progress`,
+    # which removes a stale marker.
+    stale = roundtrip.stale_run_started(working)
     other = roundtrip.stack_in_progress(working)
     if other:
         print(roundtrip.describe_runs([other]) + " Not starting a second run in "
               "the same folder: it would clear that run's scratch.",
               file=sys.stderr)
         return 2
+    if stale is not None:
+        roundtrip.file_failed_logs(working, stale or None, "the interrupted run's")
     started = time.time()
+    rc = 1
     try:
         roundtrip.write_run_marker(working, "starting", started)
-        return _execute(a, plan, siril,
-                        lambda ph: roundtrip.write_run_marker(working, ph, started))
+        rc = _execute(a, plan, siril,
+                      lambda ph: roundtrip.write_run_marker(working, ph, started))
+        return rc
     finally:
         roundtrip.clear_run_marker(working)
+        if rc != 0:
+            # The retry truncates every log this run wrote (#243).
+            roundtrip.file_failed_logs(working, started, "this run's")
 
 
 def scratch_lost(working: Path, seq: str) -> str | None:

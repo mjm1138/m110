@@ -283,7 +283,7 @@ Legend: `[ ]` open · `[~]` partially done
   rare enough that the surface may not earn its keep. Worth revisiting if the
   `--min-solved` stop turns out to be common in practice.
 
-- [ ] **A failed stack's log is destroyed by the next attempt.** ([#243](https://github.com/mjm1138/m110/issues/243)) `run_siril` writes
+- [x] **A failed stack's log is destroyed by the next attempt.** ([#243](https://github.com/mjm1138/m110/issues/243)) `run_siril` writes
   to a fixed path per working dir (`siril_stack.log`, and now
   `siril_stack_register.log` / `siril_stack_stack.log` too) and truncates on each
   run, so the evidence for *why* a run failed survives only until someone retries —
@@ -293,6 +293,13 @@ Legend: `[ ]` open · `[~]` partially done
   `archive/<ts>/` convention that could hold a failed run's logs; the open question
   is retention (keeping every log forever on a target that is re-stacked often is
   its own mess) and whether a *successful* run's log is worth keeping at all.
+  *(done 2026-12-08)* A run that doesn't succeed (non-zero exit, an exception or
+  Ctrl-C, or a kill noticed through its stale run marker at the next start)
+  copies the logs it wrote into `<job>/failed-logs/<ts>/` (`roundtrip.
+  keep_failed_logs`); keep-5 per job dir, name-parsed pruning; successful runs
+  keep nothing extra. Not `archive/`: that is authored output, backed up and
+  pruned on the import setting. `failed-logs/` is excluded from every backup
+  tier and left in place by the import sweep. Both engines.
 
 - [x] **Siril's converted-sequence cube is backed up as authored work.**
   *(done 2026-10-20, `feature/scratch-out-of-archives`)* The structural signal
@@ -917,11 +924,14 @@ dark from the 20 matching raw 30 s darks and calibrated with it.
   named `M_74_034x30sec_…`. The integration in the report is right, but the name's
   `<n>x<exp>sec` reads as 34 × 30 s. Stackhammer names a mix with `+`
   (`docs/design/result-name.md` there).
-- [ ] **The failures-by-night report undercounts** (found 2026-11-07, not fixed; [#242](https://github.com/mjm1138/m110/issues/242)).
-  `parse_solve_log` collects only `Image … did not solve` lines, but Siril reports
+- [x] **The failures-by-night report undercounts** (found 2026-11-07; [#242](https://github.com/mjm1138/m110/issues/242)). **Done 2026-12-08.**
+  `parse_solve_log` collected only `Image … did not solve` lines, but Siril reports
   most failures as `Image N: no stars found`. On the mixed M74 run the tally said
   "34 of 60 solved", while the per-night table listed 5 + 6 = 11 failures, not 26.
-  The `--exclude-night` advice built on it is too optimistic.
+  The `--exclude-night` advice built on it was too optimistic. Now it reads every
+  per-frame failure Siril's solve hook logs (by name: "did not solve", "platesolved
+  but could not be saved"; by index: "no stars found"), and the report says how many
+  failures it could not place on a night. `test_the_m74_shaped_run_reports_every_failure_by_night`.
 - [x] **"Remember alias?" after a retarget stores the folder name** (done). Ops and
   groups carry `source_name`, the name `canonical_target` resolved from (the `OBJECT`
   header after the panel fold). `IngestGroup.alias_key` is what both the Import page and

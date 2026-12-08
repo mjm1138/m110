@@ -635,6 +635,48 @@ so the fix is `wait()`-before-delete, not a test).
 
 ---
 
+## A failed stack's logs survive the retry *(2026-12-08, `claude/project-thread-bydy5k`, #243)*
+
+`m110-stack` writes `siril_stack.log` / `_register.log` / `_stack.log` (Stackhammer:
+`stackhammer_run.log`, `stackhammer_siril_<n>_<step>.log`) to fixed names and
+truncates them, so a retry destroyed the only evidence; it nearly cost the M81/LP
+partial-solve diagnosis.
+
+- **Where:** `<job>/failed-logs/<YYYYmmdd-HHMMSS[-N]>/`, not `archive/<ts>/`.
+  `archive/` is authored output: backed up, pruned on the user's import keep-N, and
+  `essentials` drops it. Logs needed their own bound and no backup.
+- **When:** the `stacking.main` / `stackhammer.cli` wrappers file on any `rc != 0`
+  and on an exception (`rc` starts at 1, set only on return), so Ctrl-C and a
+  crash count. A *killed* run never reaches `finally`: its stale run marker is read
+  by `roundtrip.stale_run_started` **before** `stack_in_progress` deletes it, and
+  the next run files that run's logs first. Another host's marker is never stale.
+- **Which logs:** those with mtime ≥ the run's start − 1 s, so a phase-1 failure
+  does not file last week's phase-3 log. Same-machine clock against a file it just
+  wrote: not the copy-provenance use the "never trust mtime" rule is about.
+- **Copied, not moved:** the failure message has just printed the live log path.
+- **Retention:** `FAILED_LOGS_KEEP = 5` per job dir, pruned at each filing; only
+  names matching `ARCHIVE_TS_RE` are candidates (a user's own folder survives).
+  A successful run keeps nothing new (its log stays live until the next run or an
+  import sweeps it into `archive/`, as before).
+- **Kept out of the way:** `backup.scope._is_failed_logs` (every tier, job root
+  only), `siril._ARCHIVE_KEEP` and `_SKIP_DIRS`, `roundtrip._run_dirs`. A target
+  merge files it under `archive/merged-…/` with the rest of the source sandbox.
+- Tests: `tests/test_failed_logs.py`.
+## Solve report counts every failed frame *(2026-12-08, `claude/project-thread-ng7f8m`, #242)*
+
+`parse_solve_log` read only `Image <name> did not solve`. Siril's
+`astrometry_image_hook` (src/algos/astrometry_solver.c) logs a per-frame failure in
+three shapes: `Image %s did not solve` and `Image %s platesolved but could not be
+saved` by file name, and `Image %d: no stars found` by `i + 1`. The name's numeric
+tail and `i + 1` are the same 1-based sequence position (Siril sequences number from
+1), so both regexes (`_FAILED_BY_NAME`, `_FAILED_BY_INDEX`) feed one sorted, de-duped
+`failed` list and `_to_lights_positions` is unchanged. Two silent `return 1` paths
+(argument copy, filename lookup) log nothing, so `format_solve_report` prints
+`N failed frames could not be traced to a night` whenever the per-night sum falls
+short of `included - solved`: the table never passes for the whole count.
+
+---
+
 ## Merge or rename a capture target *(2026-12-07, `claude/project-thread-57uwfq`, #241)*
 
 The 1.0 data-safety blocker: a mis-filed capture had no way out but a shell `mv`.
@@ -1902,7 +1944,8 @@ for the masters (it owns and matches `Calibration/<device>/`).
   is never archived, so it was safe by accident.
 
 **Open (BUGS.md):** the solve report's per-night failure count misses Siril's
-"no stars found" lines, and a mixed-exposure stack is named for one exposure.
+"no stars found" lines (fixed 2026-12-08, #242), and a mixed-exposure stack is named
+for one exposure.
 Also #203 part 2, and Stackhammer's reader of the manifest (its side).
 
 ## Integration goals — engine + three-state status *(done 2026-10-27, `feature/integration-goals-engine`, #184 PR 1 of 3)*
