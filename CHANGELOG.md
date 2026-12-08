@@ -29,6 +29,15 @@ changes a **user** would notice, per release.
   ([#241](https://github.com/mjm1138/m110/issues/241))
 
 ### Fixed
+- **A failed stack's log was lost as soon as you tried again.** `m110-stack`
+  (Siril or Stackhammer) writes its logs to the same file names on every run, so
+  the retry overwrote the only record of why the previous attempt failed. Now a
+  run that fails, is cancelled or is killed keeps a copy of its logs in a
+  `failed-logs/` folder inside the Siril working folder, and says where. M110 keeps
+  the five most recent failures per folder and removes older ones; a successful
+  run's log stays where it always was. Kept logs are not included in backups.
+  Attach them to a bug report when a stack fails.
+  ([#243](https://github.com/mjm1138/m110/issues/243))
 - **`m110-stack` under-reported plate-solve failures by night.** When some frames
   failed to plate-solve, the per-night breakdown counted only frames Siril said
   "did not solve" and missed the (usually more common) "no stars found" ones, so a

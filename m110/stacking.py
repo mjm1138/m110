@@ -2502,19 +2502,30 @@ def main() -> int:
     # this folder mid-run (`roundtrip.require_idle` / `sandbox_busy`): an import
     # between phases once swept the solved scratch into archive/ and phase 2
     # died on a sequence that was no longer there. Removed however we leave.
+    # A run that died without clearing its marker failed too: file its logs
+    # before this run truncates them (#243). Read before `stack_in_progress`,
+    # which removes a stale marker.
+    stale = roundtrip.stale_run_started(working)
     other = roundtrip.stack_in_progress(working)
     if other:
         print(roundtrip.describe_runs([other]) + " Not starting a second run in "
               "the same folder: it would clear that run's scratch.",
               file=sys.stderr)
         return 2
+    if stale is not None:
+        roundtrip.file_failed_logs(working, stale or None, "the interrupted run's")
     started = time.time()
+    rc = 1
     try:
         roundtrip.write_run_marker(working, "starting", started)
-        return _execute(a, plan, siril,
-                        lambda ph: roundtrip.write_run_marker(working, ph, started))
+        rc = _execute(a, plan, siril,
+                      lambda ph: roundtrip.write_run_marker(working, ph, started))
+        return rc
     finally:
         roundtrip.clear_run_marker(working)
+        if rc != 0:
+            # The retry truncates every log this run wrote (#243).
+            roundtrip.file_failed_logs(working, started, "this run's")
 
 
 def scratch_lost(working: Path, seq: str) -> str | None:
