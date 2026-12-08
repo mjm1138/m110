@@ -271,9 +271,13 @@ def smoke(V: dict, args) -> None:
     if args.dry_run:
         print(f"  \033[33m[dry-run]\033[0m gh workflow run {WORKFLOW} --ref main; gh run watch")
         return
+    # Snapshot the dispatch runs that already exist, then accept only a run that
+    # isn't one of them (#245). "Newest dispatch run" could be an old, green run on
+    # another branch if ours is slow to register, and the phase would report a
+    # smoke build it never ran. IDs, not timestamps: immune to local clock skew.
+    before = {str(r["databaseId"]) for r in _list_runs("workflow_dispatch")}
     run(["gh", "workflow", "run", WORKFLOW, "--ref", "main"])
-    time.sleep(12)
-    rid = _latest_run("workflow_dispatch")
+    rid = _await_run("workflow_dispatch", "main", exclude=before, what="smoke build")
     ok(f"dispatched run {rid}")
     _watch(rid, "smoke build")
 
@@ -290,8 +294,9 @@ def wait(V: dict, args) -> None:
     if args.dry_run:
         print("  \033[33m[dry-run]\033[0m gh run watch; gh release view")
         return
-    time.sleep(15)
-    rid = _latest_run("push")
+    # The tag's own run: its head branch is the tag name, which preflight proved
+    # new, so no older push run can match (#245).
+    rid = _await_run("push", V["tag"], what="release build")
     _watch(rid, "release build")
     assets = _assets(V["tag"])
     ok(f"Release {V['tag']} has {len(assets)} asset(s): {', '.join(assets)}")
@@ -350,16 +355,46 @@ def verify(V: dict, args) -> None:
 
 # ── gh helpers ────────────────────────────────────────────────────────────────
 
-def _latest_run(event: str) -> str:
-    out = run(["gh", "run", "list", "--workflow", WORKFLOW, "--limit", "5",
-               "--json", "databaseId,event,status"], capture=True)
-    for r in json.loads(out):
-        if r["event"] == event and r["status"] != "completed":
-            return str(r["databaseId"])
-    for r in json.loads(out):          # fall back to the newest of that event
-        if r["event"] == event:
-            return str(r["databaseId"])
-    raise Fail(f"no {WORKFLOW} run found for event {event!r}")
+# How long a freshly dispatched/pushed run may take to show up in `gh run list`
+# before the script gives up — failing closed, never falling back to an older run.
+RUN_APPEAR_TIMEOUT = 300   # seconds
+RUN_POLL_INTERVAL = 5      # seconds
+
+
+def _list_runs(event: str) -> list[dict]:
+    out = run(["gh", "run", "list", "--workflow", WORKFLOW, "--event", event,
+               "--limit", "20",
+               "--json", "databaseId,event,headBranch,status,createdAt"],
+              capture=True)
+    return json.loads(out or "[]")
+
+
+def _await_run(event: str, branch: str, *, exclude: set[str] = frozenset(),
+               what: str = "run", timeout: float | None = None,
+               interval: float | None = None) -> str:
+    """The run of `WORKFLOW` for `event` on `branch` that is not in `exclude`.
+
+    Polls until it appears and raises `Fail` on timeout. Never falls back to a
+    run that was already there: reporting an old run green is the bug (#245).
+    """
+    timeout = RUN_APPEAR_TIMEOUT if timeout is None else timeout
+    interval = RUN_POLL_INTERVAL if interval is None else interval
+    deadline = time.monotonic() + timeout
+    print(f"  waiting for the {what} run to register…", flush=True)
+    while True:
+        runs = [r for r in _list_runs(event)
+                if r.get("event") == event and r.get("headBranch") == branch
+                and str(r["databaseId"]) not in exclude]
+        if runs:
+            newest = max(runs, key=lambda r: (r.get("createdAt") or "",
+                                              int(r["databaseId"])))
+            return str(newest["databaseId"])
+        if time.monotonic() >= deadline:
+            raise Fail(f"no new {WORKFLOW} {event} run on {branch!r} appeared within "
+                       f"{int(timeout)}s — check "
+                       "https://github.com/mjm1138/m110/actions and re-run with "
+                       f"--resume-from {'smoke' if event == 'workflow_dispatch' else 'wait'}")
+        time.sleep(interval)
 
 
 def _watch(run_id: str, what: str) -> None:
