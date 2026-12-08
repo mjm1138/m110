@@ -917,11 +917,14 @@ dark from the 20 matching raw 30 s darks and calibrated with it.
   named `M_74_034x30sec_…`. The integration in the report is right, but the name's
   `<n>x<exp>sec` reads as 34 × 30 s. Stackhammer names a mix with `+`
   (`docs/design/result-name.md` there).
-- [ ] **The failures-by-night report undercounts** (found 2026-11-07, not fixed; [#242](https://github.com/mjm1138/m110/issues/242)).
-  `parse_solve_log` collects only `Image … did not solve` lines, but Siril reports
+- [x] **The failures-by-night report undercounts** (found 2026-11-07; [#242](https://github.com/mjm1138/m110/issues/242)). **Done 2026-12-08.**
+  `parse_solve_log` collected only `Image … did not solve` lines, but Siril reports
   most failures as `Image N: no stars found`. On the mixed M74 run the tally said
   "34 of 60 solved", while the per-night table listed 5 + 6 = 11 failures, not 26.
-  The `--exclude-night` advice built on it is too optimistic.
+  The `--exclude-night` advice built on it was too optimistic. Now it reads every
+  per-frame failure Siril's solve hook logs (by name: "did not solve", "platesolved
+  but could not be saved"; by index: "no stars found"), and the report says how many
+  failures it could not place on a night. `test_the_m74_shaped_run_reports_every_failure_by_night`.
 - [x] **"Remember alias?" after a retarget stores the folder name** (done). Ops and
   groups carry `source_name`, the name `canonical_target` resolved from (the `OBJECT`
   header after the panel fold). `IngestGroup.alias_key` is what both the Import page and

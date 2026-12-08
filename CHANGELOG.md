@@ -29,6 +29,13 @@ changes a **user** would notice, per release.
   ([#241](https://github.com/mjm1138/m110/issues/241))
 
 ### Fixed
+- **`m110-stack` under-reported plate-solve failures by night.** When some frames
+  failed to plate-solve, the per-night breakdown counted only frames Siril said
+  "did not solve" and missed the (usually more common) "no stars found" ones, so a
+  run that lost 26 frames showed 11, and a bad night could go unflagged for
+  `--exclude-night`. Every failed frame is now counted, and if Siril's log doesn't
+  name some of them the report says how many it couldn't place on a night.
+  ([#242](https://github.com/mjm1138/m110/issues/242))
 - **Planning a Stackhammer stack crashed on a filter split into several job
   folders.** When M110 splits one filter's lights into job folders because they
   need different calibration (for example `IRCUT` and `IRCUT_20s`), both
