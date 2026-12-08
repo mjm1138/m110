@@ -29,7 +29,7 @@ import os
 from pathlib import Path
 
 from .. import config
-from ..roundtrip import ARCHIVE_TS_RE
+from ..roundtrip import ARCHIVE_TS_RE, FAILED_LOGS_DIRNAME
 
 SCOPE_EVERYTHING = "everything"
 SCOPE_ESSENTIALS = "essentials"
@@ -87,7 +87,8 @@ def is_excluded(rel: str, scope: str = DEFAULT_SCOPE) -> bool:
     parts = rel.split("/")
     if _is_os_sidecar(parts[-1]):
         return True
-    if _is_sandbox_linked_input(parts) or _is_sandbox_scratch(parts):
+    if (_is_sandbox_linked_input(parts) or _is_sandbox_scratch(parts)
+            or _is_failed_logs(parts)):
         return True
     return scope == SCOPE_ESSENTIALS and _is_bulk(parts)
 
@@ -174,6 +175,19 @@ def _is_sandbox_scratch(parts: list[str]) -> bool:
             return True
     return (len(tail) > 2 and tail[0] == _ARCHIVE_DIRNAME
             and bool(ARCHIVE_TS_RE.match(tail[1])) and tail[2] in scratch)
+
+
+def _is_failed_logs(parts: list[str]) -> bool:
+    """True for a stack run's kept failure logs (#243): `Images/<target>/
+    <sandbox>/[<FILTER>/]failed-logs/…`. Diagnostics, bounded by their own
+    keep-N (`roundtrip.FAILED_LOGS_KEEP`) — not authored work, so no tier carries
+    them. Only at a job root: the shape is matched exactly, like the scratch rule."""
+    if len(parts) < 4 or parts[0] != "Images" or parts[2] not in config.SANDBOX_DIRNAMES:
+        return False
+    tail = parts[3:]
+    return (tail[0] == FAILED_LOGS_DIRNAME
+            or (len(tail) > 1 and tail[0] != _ARCHIVE_DIRNAME
+                and tail[1] == FAILED_LOGS_DIRNAME))
 
 
 def iter_source_files(root: Path, scope: str = DEFAULT_SCOPE) -> list[str]:

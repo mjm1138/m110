@@ -283,7 +283,7 @@ Legend: `[ ]` open · `[~]` partially done
   rare enough that the surface may not earn its keep. Worth revisiting if the
   `--min-solved` stop turns out to be common in practice.
 
-- [ ] **A failed stack's log is destroyed by the next attempt.** ([#243](https://github.com/mjm1138/m110/issues/243)) `run_siril` writes
+- [x] **A failed stack's log is destroyed by the next attempt.** ([#243](https://github.com/mjm1138/m110/issues/243)) `run_siril` writes
   to a fixed path per working dir (`siril_stack.log`, and now
   `siril_stack_register.log` / `siril_stack_stack.log` too) and truncates on each
   run, so the evidence for *why* a run failed survives only until someone retries —
@@ -293,6 +293,13 @@ Legend: `[ ]` open · `[~]` partially done
   `archive/<ts>/` convention that could hold a failed run's logs; the open question
   is retention (keeping every log forever on a target that is re-stacked often is
   its own mess) and whether a *successful* run's log is worth keeping at all.
+  *(done 2026-12-08)* A run that doesn't succeed (non-zero exit, an exception or
+  Ctrl-C, or a kill noticed through its stale run marker at the next start)
+  copies the logs it wrote into `<job>/failed-logs/<ts>/` (`roundtrip.
+  keep_failed_logs`); keep-5 per job dir, name-parsed pruning; successful runs
+  keep nothing extra. Not `archive/`: that is authored output, backed up and
+  pruned on the import setting. `failed-logs/` is excluded from every backup
+  tier and left in place by the import sweep. Both engines.
 
 - [x] **Siril's converted-sequence cube is backed up as authored work.**
   *(done 2026-10-20, `feature/scratch-out-of-archives`)* The structural signal

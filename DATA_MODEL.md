@@ -134,7 +134,9 @@ Default root `~/Documents/M110` (override: `M110_DATA_ROOT` env → saved prefer
       same way) · stackhammer/<stack name>/ (a Stackhammer stack's depth and
       rejection maps + frames.json; never importable output) · stackhammer_run.log,
       stackhammer_siril_<n>_<step>.log (a Stackhammer run's logs, beside
-      siril_stack.log) · next-steps.md · archive/<ts>/ (past runs) ·
+      siril_stack.log) · failed-logs/<ts>/ (copies of a failed, cancelled or
+      killed `m110-stack` run's logs, #243: newest 5 kept per job dir, stays put on
+      import, never backed up) · next-steps.md · archive/<ts>/ (past runs) ·
       archive/merged-<source>-<ts>/ (what a merged-in target's own sandbox held
       apart from its links and scratch — `targets.apply`, #241; never pruned)
     astrowizard/                    contained AstroWizard sandbox (ROADMAP item 14):
@@ -519,6 +521,11 @@ declared per workflow in **`config.SANDBOX_SCRATCH`** — today only Siril's
 match is by exact shape, and an archived run
 must carry `archive_run`'s timestamp name, so a folder the user put in `archive/`
 themselves stays in scope.
+
+The second carve-out is a sandbox's **`failed-logs/`** at a job root (#243):
+copies of the logs of `m110-stack` runs that failed, kept so a retry can't
+overwrite them. They are diagnostics with their own keep-5 bound, not authored
+work, so every tier leaves them out.
 
 ### Scope tiers
 

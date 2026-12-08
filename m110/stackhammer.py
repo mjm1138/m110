@@ -955,20 +955,27 @@ def cli(a) -> int:
     except stacking.StackingError as e:
         print(f"{e}", file=sys.stderr)
         return 2
+    stale = roundtrip.stale_run_started(p.working)     # see stacking.main (#243)
     other = roundtrip.stack_in_progress(p.working)
     if other:
         print(roundtrip.describe_runs([other]) + " Not starting a second run in "
               "the same folder: it would clear that run's scratch.", file=sys.stderr)
         return 2
+    if stale is not None:
+        roundtrip.file_failed_logs(p.working, stale or None, "the interrupted run's")
     started = time.time()
+    rc = 1
     try:
         roundtrip.write_run_marker(p.working, "starting", started)
-        return execute(p, siril, verbose=a.verbose, heartbeat=a.heartbeat,
-                       restack=a.restack, keep_process=a.keep_process,
-                       handoff=a.handoff,
-                       mark=lambda ph: roundtrip.write_run_marker(p.working, ph, started))
+        rc = execute(p, siril, verbose=a.verbose, heartbeat=a.heartbeat,
+                     restack=a.restack, keep_process=a.keep_process,
+                     handoff=a.handoff,
+                     mark=lambda ph: roundtrip.write_run_marker(p.working, ph, started))
+        return rc
     except StackhammerError as e:
         print(f"\nFAILED: {e}\n", file=sys.stderr)
         return 1
     finally:
         roundtrip.clear_run_marker(p.working)
+        if rc != 0:
+            roundtrip.file_failed_logs(p.working, started, "this run's")

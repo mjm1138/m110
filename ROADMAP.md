@@ -97,8 +97,9 @@ issue labelled `1.0-blocker` in the [`1.0.0-rc.1` milestone](https://github.com/
   overflow, so S3 backup fails every time there. *(Added 2026-12-04.)*
 
 **Supportability**
-- [ ] **A failed stack's log is destroyed by the next attempt** *(Processing)* — [#243](https://github.com/mjm1138/m110/issues/243). Beta
-  reports need that log.
+- [x] **A failed stack's log is destroyed by the next attempt** *(Processing)* — [#243](https://github.com/mjm1138/m110/issues/243). Beta
+  reports need that log. *(done 2026-12-08: a failed, cancelled or killed run
+  copies its logs into `failed-logs/<ts>/`, keep-5, out of backups.)*
 
 **Security & release integrity**
 - [x] **F8 — pin `uranometria`** to a SHA or tag *(Security)* — done 2026-11-23
