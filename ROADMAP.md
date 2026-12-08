@@ -122,7 +122,8 @@ issue labelled `1.0-blocker` in the [`1.0.0-rc.1` milestone](https://github.com/
 **Platform QE**
 - [ ] **Smoke-test the packaged installers on real hardware for all three platforms**
   ([#247](https://github.com/mjm1138/m110/issues/247)),
-  recorded in [`TESTING.md`](TESTING.md): the notarized macOS `.dmg`, the Linux
+  recorded in [`TESTING.md` §5](TESTING.md#5-installer-smoke-on-real-hardware-10-gate)
+  (the checklist and results log): the notarized macOS `.dmg`, the Linux
   AppImage on an x86_64 desktop distro (so far only a from-source ARM run on a Pi 5 is
   confirmed), and the Windows installer on a real Windows machine.
 
