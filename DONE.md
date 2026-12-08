@@ -635,6 +635,25 @@ so the fix is `wait()`-before-delete, not a test).
 
 ---
 
+## `release.py` watches the run it started *(2026-12-08, `claude/project-thread-1c08wy`, #245)*
+
+`smoke` slept 12 s after `gh workflow run` and took the newest non-completed
+`workflow_dispatch` run, falling back to the newest *completed* one. A slow dispatch
+plus an old green run (e.g. on `deps/artifact-actions`) = "smoke build green" with
+nothing tested. `wait` had the same shape for the tag's `push` run (`sleep 15`).
+
+- **smoke:** snapshot dispatch run IDs → dispatch → `_await_run("workflow_dispatch",
+  "main", exclude=snapshot)`. IDs rather than `createdAt > dispatch time`: the
+  local clock and GitHub's needn't agree, and an ID set can't be skewed.
+- **wait:** `_await_run("push", <tag>)`: a tag run's `headBranch` is the tag name,
+  and preflight already refused a tag that exists, so no older run can match. Works
+  under `--resume-from wait`, where there is no snapshot.
+- **Fail closed:** poll every `RUN_POLL_INTERVAL` (5 s) up to `RUN_APPEAR_TIMEOUT`
+  (300 s), then `Fail` naming the phase to resume from. No fallback anywhere.
+- Not in `CHANGELOG.md`: maintainer tooling, nothing a user of the app sees.
+
+---
+
 ## A failed stack's logs survive the retry *(2026-12-08, `claude/project-thread-bydy5k`, #243)*
 
 `m110-stack` writes `siril_stack.log` / `_register.log` / `_stack.log` (Stackhammer:

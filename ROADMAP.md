@@ -111,8 +111,10 @@ issue labelled `1.0-blocker` in the [`1.0.0-rc.1` milestone](https://github.com/
 - [x] **F9 — guard `objects.write_journal` at the writer** *(Security)* — [#244](https://github.com/mjm1138/m110/issues/244). Latent and
   cheap; same shape as the fixed F1. Done 2026-12-08: the writer refuses a folder that
   isn't one non-dot name directly under `Objects/`.
-- [ ] **`release.py` smoke phase can watch the wrong run** *(Packaging & release)* — [#245](https://github.com/mjm1138/m110/issues/245). It
-  has to fail closed before a 1.0 tag relies on it.
+- [x] **`release.py` smoke phase can watch the wrong run** *(Packaging & release)* — [#245](https://github.com/mjm1138/m110/issues/245). It
+  has to fail closed before a 1.0 tag relies on it. *(done 2026-12-08: smoke accepts
+  only a dispatch run on `main` that wasn't listed before it dispatched, `wait` only
+  the tag's own push run; both poll and fail closed after 5 min.)*
 - [x] **`release.py` macOS phase dies if the Mac sleeps during notarization**
   *(Packaging & release)* — [#246](https://github.com/mjm1138/m110/issues/246). Done 2026-12-08: the whole phase holds a
   `caffeinate -i -s` sleep assertion tied to the script's pid; recovery steps in
@@ -121,7 +123,8 @@ issue labelled `1.0-blocker` in the [`1.0.0-rc.1` milestone](https://github.com/
 **Platform QE**
 - [ ] **Smoke-test the packaged installers on real hardware for all three platforms**
   ([#247](https://github.com/mjm1138/m110/issues/247)),
-  recorded in [`TESTING.md`](TESTING.md): the notarized macOS `.dmg`, the Linux
+  recorded in [`TESTING.md` §5](TESTING.md#5-installer-smoke-on-real-hardware-10-gate)
+  (the checklist and results log): the notarized macOS `.dmg`, the Linux
   AppImage on an x86_64 desktop distro (so far only a from-source ARM run on a Pi 5 is
   confirmed), and the Windows installer on a real Windows machine.
 
