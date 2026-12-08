@@ -635,6 +635,21 @@ so the fix is `wait()`-before-delete, not a test).
 
 ---
 
+## Solve report counts every failed frame *(2026-12-08, `claude/project-thread-ng7f8m`, #242)*
+
+`parse_solve_log` read only `Image <name> did not solve`. Siril's
+`astrometry_image_hook` (src/algos/astrometry_solver.c) logs a per-frame failure in
+three shapes: `Image %s did not solve` and `Image %s platesolved but could not be
+saved` by file name, and `Image %d: no stars found` by `i + 1`. The name's numeric
+tail and `i + 1` are the same 1-based sequence position (Siril sequences number from
+1), so both regexes (`_FAILED_BY_NAME`, `_FAILED_BY_INDEX`) feed one sorted, de-duped
+`failed` list and `_to_lights_positions` is unchanged. Two silent `return 1` paths
+(argument copy, filename lookup) log nothing, so `format_solve_report` prints
+`N failed frames could not be traced to a night` whenever the per-night sum falls
+short of `included - solved`: the table never passes for the whole count.
+
+---
+
 ## Merge or rename a capture target *(2026-12-07, `claude/project-thread-57uwfq`, #241)*
 
 The 1.0 data-safety blocker: a mis-filed capture had no way out but a shell `mv`.
@@ -1902,7 +1917,8 @@ for the masters (it owns and matches `Calibration/<device>/`).
   is never archived, so it was safe by accident.
 
 **Open (BUGS.md):** the solve report's per-night failure count misses Siril's
-"no stars found" lines, and a mixed-exposure stack is named for one exposure.
+"no stars found" lines (fixed 2026-12-08, #242), and a mixed-exposure stack is named
+for one exposure.
 Also #203 part 2, and Stackhammer's reader of the manifest (its side).
 
 ## Integration goals — engine + three-state status *(done 2026-10-27, `feature/integration-goals-engine`, #184 PR 1 of 3)*

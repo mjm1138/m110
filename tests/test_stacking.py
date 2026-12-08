@@ -737,6 +737,51 @@ def test_a_sequence_name_containing_digits_does_not_confuse_the_frame_index():
     assert o.failed == [146]
 
 
+def test_no_stars_found_counts_as_a_failure_by_sequence_index():
+    """Siril names a frame it found no stars in by index, not by file name
+    (#242) — and those are most of a hazy night's failures."""
+    o = parse_solve_log("log: Image 7: no stars found\n"
+                        "log: Image bkg_pp_lights_00003 did not solve\n"
+                        "log: Image bkg_pp_lights_00009 platesolved but could not be saved\n"
+                        "log: 7 images successfully platesolved out of 10 included\n")
+    assert o.failed == [3, 7, 9]
+    assert len(o.failed) == o.included - o.solved
+
+
+def test_the_m74_shaped_run_reports_every_failure_by_night():
+    """The run that found #242: 34 of 60 solved, 11 'did not solve' and 15 'no
+    stars found' (interleaved, as Siril's threads write them). The per-night
+    table listed 11; it must add up to 26."""
+    frames = ([Frame(name=f"a{i}.fit", date="2026-11-01") for i in range(30)]
+              + [Frame(name=f"b{i}.fit", date="2026-11-05") for i in range(30)])
+    lines = []
+    for n in range(31, 57):                     # 26 failures, all on the 2nd night
+        lines.append(f"log: Image bkg_pp_lights_{n:05d} did not solve" if n % 2
+                     and len([l for l in lines if "did not" in l]) < 11
+                     else f"log: Image {n}: no stars found")
+    lines.reverse()
+    lines.append("log: 34 images successfully platesolved out of 60 included")
+    o = parse_solve_log("\n".join(lines))
+    assert sum("did not solve" in l for l in lines) == 11
+    assert len(o.failed) == 26
+    by = failures_by_night(o.failed, frames)
+    assert by == {"2026-11-01": (0, 30), "2026-11-05": (26, 30)}
+    assert sum(bad for bad, _ in by.values()) == o.included - o.solved
+    text = format_solve_report(o, by, 0.25, continuing=True)
+    assert "26 of   30" in text
+    assert "--exclude-night 2026-11-05" in text
+    assert "could not be traced" not in text
+
+
+def test_failures_the_log_does_not_name_are_reported_not_hidden():
+    """Any failure still missing from the per-night table is said out loud, so
+    the table never passes for the whole story."""
+    o = SolveOutcome(solved=5, included=10, failed=[5, 6, 7])
+    text = format_solve_report(o, failures_by_night(o.failed, _night_frames()),
+                               0.25, continuing=True)
+    assert "2 failed frames could not be traced to a night" in text
+
+
 def _night_frames():
     # 2 clean nights, 1 bad one — the M81 shape in miniature.
     return ([Frame(name=f"a{i}.fit", date="2026-06-05") for i in range(4)]
