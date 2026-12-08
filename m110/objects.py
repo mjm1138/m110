@@ -94,12 +94,41 @@ def read_journal_text(slug: str) -> str:
     return p.read_text(encoding="utf-8") if p.is_file() else ""
 
 
+class UnsafeJournalPath(ValueError):
+    """A journal path that would leave `Objects/<one folder>/` (SECURITY F9)."""
+
+
+def _contained_journal_path(slug: str) -> Path:
+    """`journal_path(slug)`, refused unless it is `Objects/<one folder>/journal.md`.
+
+    The guard sits at the writer, not upstream (the lesson of F1): every caller
+    validates the slug against the Library today, but `object_folder_name` falls
+    back to the raw slug and neutralizes only `/`, so `..` (→ `Objects/../journal.md`)
+    or, on Windows where `\\` is a separator, `..\\..\\x` would otherwise escape.
+    A leading dot is refused too: `../x` folds to `..-x`, and a dot folder is
+    hidden from every store enumeration (`config.is_hidden_name`), so a journal
+    there would be written and never seen. The check is on the name itself, so it
+    refuses the same names on every platform; it doesn't resolve symlinks, so an `Objects/<id>` the user linked
+    elsewhere still works. See SECURITY_ASSESSMENT.md F9."""
+    p = journal_path(slug)
+    folder = p.parent.name
+    if (p.parent.parent != config.OBJECTS_DIR
+            or not folder or folder.startswith(".")
+            or any(c in folder for c in ("/", "\\", "\x00"))
+            or folder != folder.strip()):
+        raise UnsafeJournalPath(
+            f"refusing to write a journal outside the Objects folder: {slug!r}")
+    return p
+
+
 def write_journal(slug: str, text: str) -> Path:
     """Write the raw `journal.md` for an object, creating its folder if needed.
 
-    The only writer of a journal file. Returns the path written.
+    The only writer of a journal file. Returns the path written. Raises
+    `UnsafeJournalPath` (nothing written) for a slug whose folder would not be a
+    single folder directly under `Objects/` (SECURITY F9).
     """
-    p = journal_path(slug)
+    p = _contained_journal_path(slug)
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(text, encoding="utf-8")
     return p

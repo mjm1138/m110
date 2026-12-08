@@ -316,7 +316,19 @@ artifacts users download, which is Medium.
 bumping it as a reviewed change. Revisit when it reaches PyPI, at which point it
 becomes a normal extra and Dependabot picks it up.
 
-### F9 — The journal writer trusts an upstream slug check · **Low** · OPEN
+### F9 — The journal writer trusts an upstream slug check · **Low** · FIXED
+
+**Fixed 2026-12-08 ([#244](https://github.com/mjm1138/m110/issues/244)):** the guard is
+at the writer. `objects.write_journal` resolves its path through
+`_contained_journal_path`, which raises `UnsafeJournalPath` (a `ValueError`) and writes
+nothing unless the path is `Objects/<folder>/journal.md` with `<folder>` a single,
+non-empty name that has no `/`, `\` or NUL, no surrounding whitespace, and no leading
+dot. The check is on the name, so `..\..\x` is refused on every platform, not just
+Windows; a leading dot also catches `../x` (folded to `..-x`) and a folder every store
+enumeration would hide. It doesn't resolve symlinks, so a user-linked `Objects/<id>`
+keeps working. `object_folder_name` is unchanged (reducing it via `_safe_segment` would
+rename existing journal folders). Tests: `tests/test_objects.py`
+(`test_write_journal_refuses_writes_outside_objects` and neighbours). Original finding:
 
 **Where:** `apply._apply_append_journal` takes `slug` from a proposal payload and calls
 `objects.write_journal(slug, …)` → `journal_path(slug)` →
@@ -390,7 +402,7 @@ the store (nuisance/DoS, clobber-adjacent, foothold).
   `test_canonical_target_cannot_escape_the_store`,
   `test_apply_ops_refuses_writes_outside_the_store`.
 
-*Still in force. F9 notes a second writer that did not inherit the guard.*
+*Still in force. F9 noted a second writer that did not inherit the guard; it has its own since 2026-12-08.*
 
 ### F2 — Vulnerable Pillow floor (untrusted image decode) · **Medium** · FIXED
 **Where:** `pyproject.toml` pinned `pillow>=10`, and the dev env resolved to **12.2.0**,
@@ -496,7 +508,8 @@ overkill for a solo Apache-2.0 project whose deps are all OSI-permissive).
 
 **Soon after, low-effort:**
 2. **Containment guard in `objects.write_journal`** + safe-segment
-   `object_folder_name` (F9), with a test.
+   `object_folder_name` (F9), with a test. *Done 2026-12-08 (#244): writer guard + tests;
+   `object_folder_name` left as is.*
 3. **Verify the repo Settings toggles** (Dependabot alerts/security updates, CodeQL,
    secret scanning) are on; add the **`pip-audit` CI job**.
 4. **File F7 as a tracked issue** with the three reductions listed there. It is not a
@@ -698,4 +711,5 @@ there. `apply`'s own preset handler treats the envelope as untrusted
 (`_preset_job_dir`, and its tests assert "apply does not trust the envelope"), while
 `_apply_append_journal` trusts its `slug`. Reaching F9 still requires writing into
 the user's store as that user, so it stays **Low · OPEN**, and §7 item 2 stands.
+*[Fixed 2026-12-08, #244: see F9.]*
 Context: R-X-9.
