@@ -108,8 +108,9 @@ issue labelled `1.0-blocker` in the [`1.0.0-rc.1` milestone](https://github.com/
   once packaged builds install it the same way, and `release.yml` now does (the Linux
   and Windows jobs), so the trigger has fired. One line in each of `ci.yml` and
   `release.yml`.
-- [ ] **F9 — guard `objects.write_journal` at the writer** *(Security)* — [#244](https://github.com/mjm1138/m110/issues/244). Latent and
-  cheap; same shape as the fixed F1.
+- [x] **F9 — guard `objects.write_journal` at the writer** *(Security)* — [#244](https://github.com/mjm1138/m110/issues/244). Latent and
+  cheap; same shape as the fixed F1. Done 2026-12-08: the writer refuses a folder that
+  isn't one non-dot name directly under `Objects/`.
 - [ ] **`release.py` smoke phase can watch the wrong run** *(Packaging & release)* — [#245](https://github.com/mjm1138/m110/issues/245). It
   has to fail closed before a 1.0 tag relies on it.
 - [ ] **`release.py` macOS phase dies if the Mac sleeps during notarization**

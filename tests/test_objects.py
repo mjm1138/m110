@@ -94,6 +94,48 @@ def test_write_journal_overwrites_existing(tmp_path, monkeypatch):
     assert objects.read_journal_text("m42") == "second\n"
 
 
+import pytest
+
+
+@pytest.mark.parametrize("slug", ["..", ".", "../x", "..\\..\\x", "a\\b", " .. ", ""])
+def test_write_journal_refuses_writes_outside_objects(tmp_path, monkeypatch, slug):
+    """SECURITY F9 hard guard: the only journal writer refuses any slug whose
+    folder isn't one folder directly under Objects/, whatever built it. Mirrors
+    `test_apply_ops_refuses_writes_outside_the_store` (F1). `..\\..\\x` is one
+    harmless name on POSIX but a traversal on Windows, so it's refused everywhere."""
+    od = tmp_path / "root" / "Objects"
+    monkeypatch.setattr(config, "OBJECTS_DIR", od)
+    monkeypatch.setattr(config, "LIBRARY_TOML", tmp_path / "absent.toml")
+    with pytest.raises(objects.UnsafeJournalPath, match="outside the Objects folder"):
+        objects.write_journal(slug, "pwned\n")
+    written = [p for p in tmp_path.rglob("*") if p.is_file()]
+    assert written == []                                     # nothing written anywhere
+
+
+def test_write_journal_refuses_a_library_id_that_escapes(tmp_path, monkeypatch):
+    """The folder is named by the Library entry's `id`, so a hostile id is held
+    to the same rule as a raw slug."""
+    od = tmp_path / "root" / "Objects"
+    lib = tmp_path / "library.toml"
+    lib.write_text('[catalog.m99]\nid = ".."\nname = "x"\n')
+    monkeypatch.setattr(config, "OBJECTS_DIR", od)
+    monkeypatch.setattr(config, "LIBRARY_TOML", lib)
+    with pytest.raises(objects.UnsafeJournalPath):
+        objects.write_journal("m99", "pwned\n")
+    assert not (tmp_path / "root" / "journal.md").exists()
+
+
+def test_write_journal_keeps_ordinary_names(tmp_path, monkeypatch):
+    """The guard leaves real catalog folder names alone (spaces, dots inside,
+    an id with `/` folded to `-`)."""
+    od = tmp_path / "Objects"
+    monkeypatch.setattr(config, "OBJECTS_DIR", od)
+    monkeypatch.setattr(config, "LIBRARY_TOML", tmp_path / "absent.toml")
+    for slug, folder in [("NGC 7000", "NGC 7000"), ("Sh2-155", "Sh2-155"),
+                         ("vdB 1.5", "vdB 1.5"), ("Abell 39/x", "Abell 39-x")]:
+        assert objects.write_journal(slug, "ok\n") == od / folder / "journal.md"
+
+
 # ── list-valued frontmatter + per-image curation (#17) ────────────────────────
 
 def _objects_root(tmp_path, monkeypatch):

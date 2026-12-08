@@ -1732,7 +1732,7 @@ is a release blocker for 0.3.0-beta.1 except F8, which is one line.
   to a commit SHA or tag (`…/uranometria@<sha>`) and treat bumps as reviewed changes; revisit
   when it reaches PyPI and becomes a normal extra. Do this *before* packaging adopts the line.
 
-- [ ] **F9 — `objects.write_journal` trusts a slug validated upstream.** ([#244](https://github.com/mjm1138/m110/issues/244)) `journal_path` →
+- [x] **F9 — `objects.write_journal` trusts a slug validated upstream.** (done 2026-12-08: `objects._contained_journal_path` refuses any folder that isn't one non-dot name directly under `Objects/` — `UnsafeJournalPath`, nothing written; `tests/test_objects.py`) ([#244](https://github.com/mjm1138/m110/issues/244)) `journal_path` →
   `object_folder_name` falls back to the raw slug and neutralizes only `/`, so `..` survives
   (verified: `Objects/../journal.md`) and on Windows `..\..\x` survives verbatim — `\` is a
   separator there. Not currently reachable: `propose_journal_entry` checks the slug against
