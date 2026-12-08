@@ -635,6 +635,57 @@ so the fix is `wait()`-before-delete, not a test).
 
 ---
 
+## Merge or rename a capture target *(2026-12-07, `claude/project-thread-57uwfq`, #241)*
+
+The 1.0 data-safety blocker: a mis-filed capture had no way out but a shell `mv`.
+`m110/targets.py` is the engine (read-only `plan(source, typed)` → `TargetPlan`, one
+writer `apply`), `ui/target_dialog.py` the dialog, reached from **Object › Merge or
+Rename Capture Target** (a submenu, one entry per target of the selection, like
+Re-match) and the Deep Sky right-click menu. What the typed name resolves to decides
+the shape (`resolve_dest`: exact, then case-insensitive, then normalized designation;
+the source itself never matches, so `m31` → `M31` is a rename).
+
+- **Rename is one `os.rename` of the target dir.** Everything moves intact, including
+  in-progress per-filter job dirs, `archive/` and `process/`; hardlinks survive a
+  directory rename. The only text touched is `siril/**/next-steps.md`, where prep baked
+  absolute paths (`_rewrite_paths`, bounded so `Images/C 6` doesn't also rewrite
+  `Images/C 60`). The masters manifest and job groups are relative or name-only. A
+  case-only rename goes via a temp name for case-insensitive volumes.
+- **Merge moves files, frames first.** Every file outside the sandboxes moves to the
+  same relative path (`roundtrip.resolve_import_dest`: byte-identical → the source copy
+  is dropped, different bytes → `-2` keep-both). Only then are the source's sandboxes
+  dealt with: absent at the destination → moved over whole (its links are the very
+  frames that just moved); present → linked inputs are unlinked **only** when their
+  inode (or name + bytes, for a copy-fallback link) is in the destination's frame tiers
+  or `Calibration/`, scratch (`SANDBOX_SCRATCH`) and prep's guidance files are dropped,
+  and the rest moves to `<sandbox>/archive/merged-<source>-<ts>/` — not
+  `ARCHIVE_TS_RE`, so `prune_archives` never takes it. Then empty dirs are `rmdir`ed
+  bottom-up; nothing is `rmtree`d except scratch. A full `run_autoprep([dest])` links
+  the arrivals.
+- **Gates**, in `plan` (shown) and again in `apply` (raised): a live run marker in
+  either target (`roundtrip.require_idle`), a running Siril whose cwd is inside the
+  source (`siril_inside`: `/proc` on Linux, `lsof -d cwd -c /siril/i` on macOS, nothing
+  on Windows), un-imported finished output in the source (merge only, or it would be
+  archived away from the import flow), and the store having changed shape since the
+  preview. Recent `process/` writes only warn (the heuristic `sandbox_busy` uses).
+- **Objects.** A Library entry retires when the source was the only thing feeding it
+  and no catalog owns it (an off-catalog object, or the `c-6` stub a designation fix
+  orphaned); its pin, integration goals and custom-list memberships move to the
+  destination's slug. A rename to a name no catalog owns renames the object instead
+  (entry copied with the new `id`). Journals under `Objects/<source>` or a retiring
+  entry's id fold into the destination's (`fold_journal`: added keys, empty values
+  filled, JSON lists unioned, conflicts kept in an HTML comment, notes appended under
+  "## Notes merged from …"); a journal moving to an object that had none is moved and
+  retitled instead. No fold when the destination names several objects (warned).
+- **Aliases.** `ingest.add_alias(source, dest)` (and any alias that pointed at the
+  source) so the next import under the old name lands in the new folder; a checkbox
+  turns it off.
+- **Deliberately not done:** renaming frame files (sessions key on the folder, the
+  `hero:` pin on a raw filename), rewriting `processing_overrides.toml` (no app writer;
+  flagged in the preview), and the per-file "doesn't belong here" surface.
+- No `.store_version` bump: nothing new on disk beyond an archive subdir under an
+  existing sandbox.
+
 ## Readability audit — the three security-shaped Mediums *(2026-12-03, `claude/audit-security-fixes-d87e5d`)*
 
 Three places where data from outside the process was joined into a path, or written

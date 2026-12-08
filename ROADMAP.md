@@ -73,8 +73,9 @@ issue labelled `1.0-blocker` in the [`1.0.0-rc.1` milestone](https://github.com/
   2026-11-23 (`backup.storegate`). Restoring an
   older snapshot into a newer store must migrate it or refuse. Highest priority:
   1.0 implicitly promises that your data survives an upgrade.
-- [ ] **No user-facing way to merge or rename a capture target** *(Import)* — [#241](https://github.com/mjm1138/m110/issues/241). A
-  mis-filed capture has no way out today. That's a hole in the data model, not polish.
+- [x] **No user-facing way to merge or rename a capture target** *(Import)* — [#241](https://github.com/mjm1138/m110/issues/241),
+  done 2026-12-07 (`targets.py`, Object › Merge or Rename Capture Target…). A
+  mis-filed capture had no way out. That's a hole in the data model, not polish.
 
 **Correctness of shipped flows**
 - [x] **A library re-match leaves the previous master linked in a Siril job**

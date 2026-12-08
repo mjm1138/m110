@@ -25,6 +25,11 @@ small rendered PNGs) that exercises the whole app:
   * a captured-but-uncatalogued folder (IC 1396)     → auto-cataloging on refresh +
         the "Enrich online" / Add-object target (in no bundled catalog)
   * a multi-object folder ("M81 M82")                → many-to-many target→object
+  * **#241 merge + rename**: "C 6" (two filters → a split, hardlinked siril/ after
+        the first Sync; an orphan journal holding the hero pin) beside a real
+        "NGC 6543" (the live journal with the proper name) → Merge or Rename
+        Capture Target… merges and folds both journals; "C 22" → the rename case
+        (suggested name NGC 7662)
   * Phase 5 (Library / catalogs / goals):
       - Caldwell activated as a 2nd goal + captured Caldwell objects (C20 NGC 7000,
         C27 Crescent, C33 Veil) → Summary goal progress, the Catalog filter, and
@@ -577,6 +582,33 @@ def build(out: Path):
     _lights("NGC 6888", "NGC 6888", ra, dec, 30, "LP", base + timedelta(days=8), 12, 3000)
     _lights("NGC 6992", "NGC 6992", vra, vdec, 30, "LP", base + timedelta(days=9), 14, 3100)
 
+    # ---- #241: capture targets to merge and rename ----------------------------
+    # The 2026-08-02 hand repair, replayed. "C 6" is the Cat's Eye filed under its
+    # Caldwell number beside a real "NGC 6543": two filters, so the first Sync's
+    # prep gives it a hardlinked, split-filter siril/ (IRCUT + LP); its orphan
+    # journal holds the hero pin while the live one holds the proper name. Merge
+    # C 6 into NGC 6543 and both must fold. "C 22" alone is the rename case
+    # (→ NGC 7662, the name the dialog suggests).
+    ra, dec = C("ngc-6543")
+    _lights("C 6", "C 6", ra, dec, 10, "IRCUT", base + timedelta(days=10), 4, 3200)
+    _lights("C 6", "C 6", ra, dec, 10, "LP", base + timedelta(days=11), 3, 3210)
+    c6_when = base + timedelta(days=10)
+    _seestar_stack("C 6", "C 6", ra, dec, 4, 10, "IRCUT", c6_when, 3220)
+    c6_stack = f"Stacked_4_C 6_10s_IRCUT_{c6_when.strftime('%Y%m%d-%H%M%S')}.jpg"
+    _lights("NGC 6543", "NGC 6543", ra, dec, 10, "IRCUT", base + timedelta(days=12),
+            3, 3230)
+    for folder, text in (
+            ("C 6", f'---\nname: "C 6"\nhero_caption: ""\nhero: "{c6_stack}"\n---\n\n'
+                    "# C 6 — C 6\n\nFirst light on the Cat's Eye; filed under its "
+                    "Caldwell number by the scope.\n"),
+            ("NGC 6543", '---\nname: "Cat\'s Eye Nebula"\nhero_caption: ""\n---\n\n'
+                         "# NGC 6543 — Cat's Eye Nebula\n\nPlanetary nebula in Draco.\n")):
+        j = config.OBJECTS_DIR / folder / "journal.md"
+        j.parent.mkdir(parents=True, exist_ok=True)
+        j.write_text(text, encoding="utf-8")
+    ra, dec = C("ngc-7662")
+    _lights("C 22", "C 22", ra, dec, 10, "IRCUT", base + timedelta(days=13), 4, 3240)
+
     # ---- journals: give a couple real notes (feed/detail), leave the rest stubs ----
     objects.write_journal("m51", (
         "---\nname: \"Whirlpool Galaxy\"\nhero_caption: \"Two nights, LP filter\"\n---\n\n"
@@ -958,6 +990,16 @@ def verify(out: Path):
     assert m81 == {("M81_final.png", "render"),
                    ("M81_mosaic_wizardstack_4f.fits", "stack")}, m81
     print(f"  sessions parsed: {len(sessions)} across {len(objs)} folders {sorted(objs)}")
+
+    # #241: the merge and rename fixtures preview as the runbook says.
+    from m110 import targets
+    assert {"C 6", "NGC 6543", "C 22"} <= objs, objs
+    mp = targets.plan("C 6", "NGC 6543")
+    assert mp.kind == "merge" and [Path(j.src).parent.name for j in mp.journals] \
+        == ["C 6"], (mp.kind, mp.journals, mp.refusals)
+    assert targets.suggest_name("C 22") == "NGC 7662"
+    print("  #241: C 6 → NGC 6543 previews as a merge folding one journal; "
+          "C 22 suggests NGC 7662")
 
     # 2nd device: M42 captured with a Dwarf 3 → `.fits` lights + stacked-16 stack.
     m42_lights = sorted(config.lights_dir("M42").glob("*.fits"))

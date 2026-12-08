@@ -180,6 +180,7 @@ What it contains (and what each fixture exercises):
 | `M106` (+ `siril/` sandbox with **unimported** `…_spcc_processed.png/.fit`) | **Import finished work** round-trip (detection fix) | §2.4 |
 | `NGC 7000` (captured, **not** in seed catalog) | **auto-cataloging** on Refresh (becomes clickable, gets a journal) | §2.3 |
 | `M81 M82` (multi-object folder) | many-to-many target→object rollups | §2.3 |
+| **`C 6`** (Cat's Eye under its Caldwell number: IRCUT + LP lights → a split, hardlinked `siril/` after the first Sync; a device stack; an **orphan journal** `Objects/C 6/` holding the `hero:` pin) beside **`NGC 6543`** (3 lights + the live journal with the proper name), and **`C 22`** alone | **#241 Merge or Rename Capture Target**: C 6 → NGC 6543 is the merge (frames move, links dropped, journals fold), C 22 → NGC 7662 the rename | §2.3 |
 | `Media/…_photo` stills + **`Lunar_video/`** (an `.mp4` and an `.avi`, each with its device `_thn.jpg` preview frame; a photo's own `_thn.jpg` duplicate; `.avi.idx`/`.avi.txt`; a nested `ASIVideoStack_Output/` holding a `.jpg` + `.fit`) | the Media scope end-to-end: **video posters** (the grid shows the Moon, not a filename), **recursive** discovery of processed output, **kind decided per file** (a `.jpg` in a `_video/` folder is a photo), Open → OS player, and **Library › Clean Up Imported Sidecars…** — which must offer the photo's duplicate and the `.avi` sidecars while **never** offering a video's poster | §2.3 |
 | `Inbox/` holding area: `unsorted_dump/` (headerless FITS + a stray render), loose `orphan.fit` + `NGC 281.fit` | **Import → Holding area panel** (6c): per-folder **manual assign** (object + kind → move into the store); `notes.txt`/`*_thn.` alongside are **not** surfaced | §2.2 |
 | **AppleDouble `._` sidecars** beside one M51 light, the M51 Seestar stack, the M63 finished render, `profiles/default.toml` and the M51 journal (the real 48-byte header) | **#161 — a data root on NFS/SMB from a Mac**: the app must start (the `._default.toml` is not a profile), sessions count M51's real subs only, Siril prep links no `._` file, the gallery shows no `._` render, and a backup copies none of them. A tester on a real NFS mount gets these for free; a local-disk tester gets them from the corpus | §2.1, §2.4 |
@@ -794,6 +795,32 @@ On **cocoa**, against the test corpus.
       **only** its filter is **not** offered enrichment (nothing to add — beta.6).
 - [ ] **Remove from Library** (right-click → confirm): the row disappears; the on-disk
       captures/journal are **not** deleted (non-destructive).
+
+#### Merge or rename a capture target (#241)  ⚙ *(engine + dialog automated — `test_targets.py`)*
+Corpus, after the first Sync (so `C 6` has its split `siril/IRCUT` + `siril/LP`).
+- [ ] Select **NGC 6543** → **Object › Merge or Rename Capture Target** lists both
+      **C 6…** and **NGC 6543…**; choose **C 6…**. The name box suggests
+      **NGC 6543**, the button reads **Merge**, and the preview lists the file
+      moves, "drop N linked frame(s)", the archive folder, the journal fold
+      `C 6/journal.md → NGC 6543/journal.md (frontmatter …)` and the future-imports
+      line. Nothing on disk changed yet (`ls Images/` still shows `C 6`).
+- [ ] Type another name → the button greys out until **Preview** runs again.
+- [ ] **Merge** → `Images/C 6/` is gone; `Images/NGC 6543/lights/` holds all 10
+      subs; `ls -li` shows the C 6 subs in `NGC 6543/siril/…/lights/` sharing
+      inodes with `NGC 6543/lights/`. `NGC 6543/siril/archive/merged-C 6-<ts>/`
+      holds C 6's presets but no `lights/` and no `process/`.
+- [ ] After the Sync: the NGC 6543 inspector's hero is C 6's device stack (the
+      orphan's pin), its title still *Cat's Eye Nebula*, and the notes end with
+      **Notes merged from C 6**. `Objects/C 6/` is gone; the Library has no C 6.
+- [ ] **C 22** (select NGC 7662): the dialog suggests **NGC 7662** and reads
+      **Rename** → `Images/NGC 7662/` with its `siril/` intact; open
+      `siril/next-steps.md`: every path names `NGC 7662`.
+- [ ] Refusals: start `m110-stack "NGC 7662" --run` (or drop a fake
+      `.m110-stack.running` with your shell's pid in `siril/`) → the preview says a
+      stack is running and the button stays grey. With Siril open on a folder inside
+      the target (File › Change working directory) the preview names it the same way.
+- [ ] Re-import the same subs under the old name (Import → a folder named `C 22`)
+      → they file into **NGC 7662** (untick the box in the dialog to skip this).
 
 #### Object detail / gallery
 - [ ] Selecting a row shows metadata, capture stats, journal text.

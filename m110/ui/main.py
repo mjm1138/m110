@@ -572,6 +572,10 @@ class MainWindow(QMainWindow):
         self.siril_menu.aboutToShow.connect(self._rebuild_siril_menu)
         self.rematch_menu = QMenu("Re-match Calibration", self)
         self.rematch_menu.aboutToShow.connect(self._rebuild_rematch_menu)
+        # A capture target, not the object, is what gets merged or renamed (#241):
+        # one entry per target that feeds the selection, like Re-match.
+        self.target_menu = QMenu("Merge or Rename Capture Target", self)
+        self.target_menu.aboutToShow.connect(self._rebuild_target_menu)
         self.astrowizard_action = act("Send to AstroWizard…",
                                       lambda: cat.detail.cmd_send_to_astrowizard())
         self.stackingwizard_action = act("Stack in StackingWizard…",
@@ -605,15 +609,17 @@ class MainWindow(QMainWindow):
         fill(m, (self.astrowizard_action, self.stackingwizard_action,
                  self.import_finished_action, None, self.export_action,
                  self.reveal_action, self.publish_flag_action, None,
-                 self.fill_one_action, self.enrich_one_action, None,
-                 self.remove_action))
+                 self.fill_one_action, self.enrich_one_action, None))
+        m.addMenu(self.target_menu)
+        fill(m, (self.remove_action,))
         self.object_actions = [
             self.show_object_action, self.set_goal_action, self.pin_action,
             self.depri_action, self.siril_menu.menuAction(),
             self.rematch_menu.menuAction(), self.astrowizard_action,
             self.stackingwizard_action, self.import_finished_action,
             self.export_action, self.reveal_action, self.publish_flag_action,
-            self.fill_one_action, self.enrich_one_action, self.remove_action]
+            self.fill_one_action, self.enrich_one_action,
+            self.target_menu.menuAction(), self.remove_action]
         m.aboutToShow.connect(self._update_object_menu)
         cat.selection_changed.connect(lambda _s: self._update_object_menu())
         cat.selection_changed.connect(lambda _s: self._update_view_menu())
@@ -655,6 +661,8 @@ class MainWindow(QMainWindow):
         self.import_finished_action.setEnabled("import_finished" in have)
         self.export_action.setEnabled("export" in have)
         self.reveal_action.setEnabled("reveal" in have)
+        from m110.ui.widgets import targets_for_slug
+        self.target_menu.menuAction().setEnabled(bool(targets_for_slug(slug)))
         ref = catalog_mod.load_reference().get(slug, {})
         filled = catalog_mod._compute_fill(entry, ref)
         self.fill_one_action.setEnabled(bool(filled))
@@ -690,6 +698,22 @@ class MainWindow(QMainWindow):
                     self, lambda: self.catalog.open_rematch(t)))
         if not targets:
             self.rematch_menu.addAction("No Working Folder").setEnabled(False)
+
+    def _rebuild_target_menu(self) -> None:
+        """Object › Merge or Rename Capture Target: one entry per capture target
+        of the selected object."""
+        from m110.ui.widgets import targets_for_slug
+        self.target_menu.clear()
+        slug = self._selected_slug()
+        targets = targets_for_slug(slug) if slug else []
+        for t in targets:
+            # Deferred: `triggered` fires inside the menu's own loop, and the
+            # dialog is modal.
+            self.target_menu.addAction(f"{t}…").triggered.connect(
+                lambda _=False, t=t: defer(
+                    self, lambda: self.catalog.open_target(t)))
+        if not targets:
+            self.target_menu.addAction("No Capture Folder").setEnabled(False)
 
     def _show_selected_object(self) -> None:
         if self._selected_slug():

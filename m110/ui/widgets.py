@@ -393,6 +393,21 @@ def add_rematch_actions(menu, targets: list[str]) -> dict:
     return {sub.addAction(f"{t}…"): t for t in targets}
 
 
+TARGET_ACTION = "Merge or Rename Capture Target…"
+TARGET_MENU = "Merge or Rename Capture Target"
+
+
+def add_target_actions(menu, targets: list[str]) -> dict:
+    """Add "Merge or Rename Capture Target…" to `menu` for `targets` (#241);
+    return {action: target}. Same shape as :func:`add_rematch_actions`."""
+    if not targets:
+        return {}
+    if len(targets) == 1:
+        return {menu.addAction(TARGET_ACTION): targets[0]}
+    sub = menu.addMenu(TARGET_MENU)
+    return {sub.addAction(f"{t}…"): t for t in targets}
+
+
 def stack_in_stackingwizard(parent, slug: str) -> None:
     """Open StackingWizard and reveal the finishing sandbox for it to be pointed at.
 

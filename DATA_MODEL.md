@@ -134,7 +134,9 @@ Default root `~/Documents/M110` (override: `M110_DATA_ROOT` env → saved prefer
       same way) · stackhammer/<stack name>/ (a Stackhammer stack's depth and
       rejection maps + frames.json; never importable output) · stackhammer_run.log,
       stackhammer_siril_<n>_<step>.log (a Stackhammer run's logs, beside
-      siril_stack.log) · next-steps.md · archive/<ts>/ (past runs)
+      siril_stack.log) · next-steps.md · archive/<ts>/ (past runs) ·
+      archive/merged-<source>-<ts>/ (what a merged-in target's own sandbox held
+      apart from its links and scratch — `targets.apply`, #241; never pruned)
     astrowizard/                    contained AstroWizard sandbox (ROADMAP item 14):
       the handed-off stack + its `<stack>.src.json` provenance sidecar
       ({source, size_bytes, stacked_at, frames, integration_sec, object, filter,
@@ -417,9 +419,16 @@ is the only writer:
 
 - The engine **never writes into `lights/`** (or other raw tiers). Ingest copies
   **bytes only** to a `.part` temp then `os.replace()` (atomic; no partial files;
-  also avoids the EPERM `copystat` issue over SMB).
-- Catalog/journal writes are **additive/upsert** and never clobber user edits.
-- The content tree is mutated only by the two gated writers (ingest, import).
+  also avoids the EPERM `copystat` issue over SMB). The one exception is
+  **Merge or Rename Capture Target** (`targets.apply`, #241), which *moves* frames
+  between targets by `rename` (never a copy, never an overwrite: a different file
+  of the same name is kept beside it as `-2`) after the user confirmed a preview.
+- Catalog/journal writes are **additive/upsert** and never clobber user edits. A
+  merge or rename **folds** two journals (the destination's values win; the
+  other's lines are kept in a comment) and may retire an off-catalog Library entry
+  that only the moved target fed.
+- The content tree is mutated only by the gated writers (ingest, import,
+  merge/rename).
 
 **Optional future hardening** (not implemented; the model permits it): mark
 `lights/` read-only at the filesystem level; maintain a checksum manifest of raws

@@ -1035,7 +1035,11 @@ dark from the 20 matching raw 30 s darks and calibrated with it.
   nothing. The store is clean; what's missing is the tooling to do this without a shell —
   next item.
 
-- [ ] **No user-facing way to merge or rename a capture target.** ([#241](https://github.com/mjm1138/m110/issues/241)) Fallout from the
+- [x] **No user-facing way to merge or rename a capture target.** ([#241](https://github.com/mjm1138/m110/issues/241)) **Done
+  2026-12-07:** `m110/targets.py` (read-only `plan` → gated `apply`) behind
+  **Object › Merge or Rename Capture Target…** (`ui/target_dialog.py`); each requirement
+  below has a test in `tests/test_targets.py`, and the corpus ships `C 6` / `NGC 6543` /
+  `C 22` for the manual run (TESTING.md §2.3). Fallout from the
   designation fix above: repairing an already-forked or misnamed `Images/<target>/` is a
   hand `mv` today. Two shapes, one surface: **merge** two targets (move `lights/` +
   `seestar-stacks/`, fold the journal + hero frontmatter, drop the stale `siril/` sandbox,
@@ -1054,6 +1058,11 @@ dark from the 20 matching raw 30 s darks and calibrated with it.
     while the live stub carried the proper `name:`.
   - Both should refuse (or warn hard) when Siril's current working directory is inside the
     folder being moved.
+  - Not done, on purpose: frame **filenames** stay as captured (see the entry above), and
+    a `processing_overrides.toml` entry for the old name is flagged in the preview, not
+    rewritten (the file has no app writer). The per-file "this file doesn't belong here"
+    surface for the misfiled-stack item is still open; it can reuse `targets`' move and
+    keep-both helpers.
 
 - [~] **#16 — Robust, layout-flexible, multi-source import.** **6a–6c shipped**
   (any-directory recursive scan, FITS-header classification + layout registry,
