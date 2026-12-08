@@ -1745,6 +1745,93 @@ data / a packaged build where noted).
 
 ---
 
+## 5. Installer smoke on real hardware (1.0 gate)
+
+1.0 ships only after the three **packaged installers** of one release candidate have
+been installed and run on real machines ([#247](https://github.com/mjm1138/m110/issues/247)).
+CI proves the bundles build and the frozen-import tests pass; it cannot prove that
+Gatekeeper accepts the `.dmg`, that the AppImage runs on a stock desktop distro, or
+that the unsigned Windows installer gets past SmartScreen and launches. That is what
+this pass is for.
+
+**Rules**
+- **One build for all three.** Download the assets from the *same* release-candidate
+  tag on the [Releases page](https://github.com/mjm1138/m110/releases). A rebuilt or
+  re-tagged RC restarts the pass.
+- **Installed, not from source.** Run the installed app, never a checkout.
+- **A fresh store.** Point the app at a throwaway data root (`M110_DATA_ROOT`, or
+  Settings › General on first run), never your real library. On a machine that has
+  run M110 before, move `~/.m110` aside first so first-run seeding is exercised.
+- **Sample data:** the synthetic corpus ([§0.3](#03-synthetic-test-corpus-recommended-starting-point)).
+  Generate the tarball once on a dev machine and copy it to each test machine; the
+  test machines need no checkout. A real telescope mount is a bonus, not a requirement.
+- **Record every run** in the results log below — tag, OS + version, CPU, date, and
+  pass/fail per row with a note for each failure. A failure gets a GitHub issue in the
+  `1.0.0-rc.1` milestone and blocks the gate.
+
+### 5.1 Per-platform install
+
+**macOS** (`M110-<version>.dmg`, Apple silicon; Intel too if one is available)
+1. Open the `.dmg`, drag M110 to Applications, eject.
+2. `spctl -a -vv /Applications/M110.app` → `accepted` and
+   `source=Notarized Developer ID`. `xcrun stapler validate /Applications/M110.app`
+   → `The validate action worked!`
+3. Launch from Finder (not a terminal): no Gatekeeper warning; the **menu bar**
+   shows M110's menus and the **Dock icon** appears (the `LSBackgroundOnly` trap —
+   diagnose with `lsappinfo list` if not).
+
+**Linux** (`M110-<version>-x86_64.AppImage`, a stock x86_64 desktop distro, e.g. the
+current Ubuntu LTS or Fedora, on Wayland *and* X11 if you can)
+1. `chmod +x` the AppImage and run it from a file manager double-click and from a
+   terminal. If it refuses to start, note whether `libfuse2` was missing (expected and
+   documented) or something else (a bug), then retry with `--appimage-extract-and-run`.
+2. The window opens with the bundled fonts and icons (no tofu, no missing-icon boxes)
+   and follows the desktop's light/dark setting.
+
+**Windows** (`M110-<version>-setup.exe`, Windows 11 x64; Windows 10 too if available)
+1. Run the installer. SmartScreen warns (unsigned): **More info → Run anyway**. Note
+   the exact wording you saw, for the code-signing question.
+2. The Start-menu entry launches M110; it also appears in **Apps › Installed apps**
+   and its uninstaller removes it cleanly (do that last).
+
+### 5.2 On every platform, once installed
+
+- [ ] **First run seeds a store**: the first-run prompt appears; the chosen data root
+      gets `Objects/ Images/ Media/ Calibration/ Inbox/ Plans/` and
+      `.m110_internal_data/.store_version` reads `6`. **Help › About** shows the RC's
+      version.
+- [ ] **Sample ingest + Sync**: Import → Browse… to `M110-test-import-source/` →
+      import a couple of groups; the objects appear in Deep Sky with captured status,
+      thumbnails and a hero after the sync.
+- [ ] **Planning computes** (frozen astronomy engine, #74/#75): Planning ranks
+      targets and a night plan builds — no "astronomy engine unavailable".
+- [ ] **Launching Siril**: with Siril installed, **Process in Siril** on an imported
+      object opens Siril in that object's `siril/` folder (macOS: Siril survives —
+      its bundled Python isn't SIGKILLed). Without Siril, the app says so instead
+      of failing silently.
+- [ ] **Stacker and assistant entry points**: the bundled `m110-stack` (macOS
+      `/Applications/M110.app/Contents/MacOS/m110-stack`, Windows `m110-stack.exe` in
+      the install folder, Linux `<AppImage> --stack`) prints its plan for an
+      imported object; Settings › Assistant › **Connection Details…** shows the server command, and
+      that command starts (`python tools/smoke_mcp.py` from a dev checkout can drive it).
+- [ ] **A backup and a restore**: File › Back Up Now to a local folder (an external
+      or network drive if you have one: the pooled-format path), then File › Restore…: verify the snapshot, extract
+      one object's folder to a scratch folder, and restore a deleted journal back into
+      the store (the conflict preview appears, the journal returns in the app).
+- [ ] **Quit cleanly**: no crash dialog; relaunch reopens the same store.
+
+### 5.3 Results log
+
+Newest first. **Done when** the three platforms each have a full-pass row for the
+same RC tag; then tick #247 and the ROADMAP Platform QE line.
+
+| Date | Build | Platform (OS, CPU) | Install | §5.2 | Notes |
+|---|---|---|---|---|---|
+| 2026-12-08 | v1.0.0-beta.2 | Ubuntu 24.04 x86_64, **headless cloud container — not hardware, does not count** | AppImage via `--appimage-extract-and-run` (no FUSE in the container) | partial: launched offscreen, seeded a v6 store; `--stack --help` ran; `--mcp` handshook in 1.5 s and listed 19 tools | Pre-check only. No display, no ingest/Siril/backup. |
+| (earlier) | from source | Raspberry Pi 5, ARM Linux | n/a (not the AppImage) | runs | Not an installer; does not count. |
+
+---
+
 ## Known non-issues
 
 - **`processing.json` changes every Refresh** — it stamps a `generated_at`
