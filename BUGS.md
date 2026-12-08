@@ -1844,7 +1844,7 @@ is a release blocker for 0.3.0-beta.1 except F8, which is one line.
   reach. Lesson for the next one of these: a warning naming a library is not necessarily
   *from* it.
 
-- [ ] **`release.py` smoke phase can watch the wrong run.** ([#245](https://github.com/mjm1138/m110/issues/245)) `tools/release.py`'s `smoke`
+- [x] **`release.py` smoke phase can watch the wrong run.** ([#245](https://github.com/mjm1138/m110/issues/245)) `tools/release.py`'s `smoke`
   sleeps 12s after `gh workflow run`, then takes the newest `workflow_dispatch` run —
   falling back to a **completed** one if the new dispatch hasn't registered yet. With
   older successful `workflow_dispatch` runs in the list (there are some on
@@ -1854,6 +1854,12 @@ is a release blocker for 0.3.0-beta.1 except F8, which is one line.
   0.2.0-beta.2, so this is latent, not observed. Fix: pin the run by `createdAt` after
   the dispatch (or match `headBranch == main` + a not-completed status), rather than
   "newest of that event".
+  *(done 2026-12-08)* `smoke` snapshots the existing dispatch run IDs, dispatches,
+  then polls (`_await_run`) for a run on `main` not in that snapshot: IDs, not
+  `createdAt`, so a skewed local clock can't misfire. `wait` had the same shape for
+  the tag's `push` run and now matches `headBranch == <tag>` (preflight proved the
+  tag new). Neither falls back to an older run; both fail closed after
+  `RUN_APPEAR_TIMEOUT` (300 s). `tests/test_release_runs.py`.
 
 ## UI niceties (backlog)
 
