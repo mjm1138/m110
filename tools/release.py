@@ -39,9 +39,11 @@ Every phase is idempotent-ish and re-runnable via `--resume-from`.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -297,10 +299,58 @@ def wait(V: dict, args) -> None:
     ok(f"Release {V['tag']} has {len(assets)} asset(s): {', '.join(assets)}")
 
 
+def caffeinate_cmd(pid: int) -> list[str]:
+    """The sleep assertion the macOS phase holds: `caffeinate` tied to our pid.
+
+    `-i` blocks idle sleep and `-s` system sleep (on AC power); `-w <pid>` ends the
+    assertion when this process exits, so a crash or Ctrl-C can't leave the Mac
+    awake forever. Closing the lid still sleeps a laptop: keep it open.
+    """
+    return ["caffeinate", "-i", "-s", "-w", str(pid)]
+
+
+@contextlib.contextmanager
+def stay_awake(dry: bool = False):
+    """Hold a macOS sleep assertion for the body (#246).
+
+    v0.2.0-beta.8: the Mac slept during the DMG's `notarytool submit --wait`, which
+    cut the submit off; the DMG was never notarized and the phase had to be
+    finished by hand. Both notarizations (the .app inside `build_release.sh`, then
+    the DMG) take minutes of idle waiting, which is exactly when idle sleep fires.
+    """
+    cmd = caffeinate_cmd(os.getpid())
+    if dry:
+        print(f"  \033[33m[dry-run]\033[0m {' '.join(cmd)}  (for the whole phase)")
+        yield
+        return
+    if sys.platform != "darwin" or not shutil.which("caffeinate"):
+        print("  \033[33m!\033[0m no caffeinate here; keep the machine awake yourself",
+              flush=True)
+        yield
+        return
+    proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    ok(f"holding a sleep assertion (caffeinate pid {proc.pid})")
+    try:
+        yield
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+
+
 def macos(V: dict, args) -> None:
     if args.skip_macos:
         say("Skipping the macOS DMG (--skip-macos)")
         return
+    with stay_awake(args.dry_run):
+        _build_and_notarize(V, args)
+
+
+def _build_and_notarize(V: dict, args) -> None:
     say("Building + signing + notarizing the macOS DMG (several minutes)")
     dmg = ROOT / "dist" / f"M110-{V['artifact']}.dmg"
     run(["./packaging/macos/build_release.sh"], dry=args.dry_run)

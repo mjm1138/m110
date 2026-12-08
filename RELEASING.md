@@ -49,6 +49,23 @@ the whole class of "the tag and the package disagree" error, gone.
 moves your notes, it can't author them), the manual test pass ([`TESTING.md`](TESTING.md)),
 verifying the DMG on a Mac **without** your dev cert, and the announce post.
 
+**The macOS phase keeps the Mac awake** (`caffeinate -i -s`, held from the build
+through the DMG's staple and released when the phase ends or fails). That covers idle
+and, on AC power, system sleep, but **not a closed lid**: leave a laptop open.
+
+**If the macOS phase dies mid-notarization anyway** (lid closed, network drop), don't
+`--resume-from macos`: that rebuilds and re-notarizes the `.app` from scratch. Finish
+the DMG by hand and resume after it:
+
+```bash
+xcrun notarytool submit dist/M110-<version>.dmg --keychain-profile M110-notary --wait
+xcrun stapler staple dist/M110-<version>.dmg
+python tools/release.py <version> --resume-from upload   # uploads, then verifies
+```
+
+If the `.app`'s own notarization (inside `build_release.sh`) is what died, there is
+no DMG yet: `--resume-from macos` is right in that case.
+
 The rest of this page is the **manual path** — what the script does, step by step. Read
 it once, use it when something breaks mid-release (then `--resume-from` the phase).
 
