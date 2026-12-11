@@ -27,7 +27,7 @@ from PySide6.QtWidgets import (
 from m110.ui import theme
 from m110.ui.image_grid import justify
 from m110.ui.theme.tokens import FONT_SIZE, RADIUS, SPACE
-from m110.ui.widgets import ThumbnailLoader, defer, status_label
+from m110.ui.widgets import ThumbnailLoader, ThumbnailSlots, defer, status_label
 
 # board state → the capture status whose hue it takes
 STATUS_OF = {"initial": "initial", "progress": "in_progress", "deep": "deep_stack"}
@@ -143,7 +143,7 @@ class CatalogBoard(QWidget):
         self._cells: list[dict] = []
         self._thumbs: dict[str, Path] = {}
         self._names: dict[str, str] = {}
-        self._pixmaps: dict[str, QPixmap] = {}
+        self._pixmaps = ThumbnailSlots()
         self._decoded_px = 0
         self._hover = -1
         self._gap = SPACE["xs"]
@@ -155,8 +155,7 @@ class CatalogBoard(QWidget):
         self._cells = list(cells)
         self._thumbs = {k: Path(v) for k, v in (thumbs or {}).items() if v}
         self._names = dict(names or {})
-        keep = {c["slug"] for c in self._cells}
-        self._pixmaps = {k: v for k, v in self._pixmaps.items() if k in keep}
+        self._pixmaps.retain(c["slug"] for c in self._cells if c["slug"] in self._thumbs)
         self._decoded_px = 0
         self._hover = -1
         self.updateGeometry()
@@ -229,18 +228,19 @@ class CatalogBoard(QWidget):
         for c in self._cells:
             path = self._thumbs.get(c["slug"])
             if path is not None and c["state"] != "missing":
-                self._loader.request(path, px,
-                                     lambda pm, s=c["slug"]: self._on_thumb(s, pm),
-                                     crop="square")
+                stamp = self._pixmaps.want(c["slug"], path)
+                self._loader.request(
+                    path, px,
+                    lambda pm, s=c["slug"], st=stamp: self._on_thumb(s, pm, st),
+                    crop="square")
 
-    def _on_thumb(self, slug: str, pm):
+    def _on_thumb(self, slug: str, pm, stamp: tuple | None = None):
         if pm is None or not any(c["slug"] == slug for c in self._cells):
             return
-        old = self._pixmaps.get(slug)
-        if old is not None and old.width() > pm.width():
-            return
-        self._pixmaps[slug] = pm
-        self.update()
+        # A sharper decode of the same hero is kept; a new hero always replaces it
+        # (`ThumbnailSlots`).
+        if self._pixmaps.offer(slug, pm, stamp):
+            self.update()
 
     # ---- painting ----
     def paintEvent(self, _event):

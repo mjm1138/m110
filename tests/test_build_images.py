@@ -107,6 +107,60 @@ def test_partial_render_does_not_prune(tmp_path, monkeypatch):
     assert len(list(renders.glob("*.jpg"))) == 2                # M81's thumb kept
 
 
+def test_partial_render_merges_into_the_manifest(tmp_path, monkeypatch):
+    """A targeted render replaces only its slugs' entries; every other object's
+    entry is kept as it was (an import into one target must not blank the rest
+    of the gallery)."""
+    root, internal = _setup(tmp_path, monkeypatch)
+    _png(config.finished_dir("M99") / "M99_final.png")
+    _png(config.finished_dir("M81") / "M81_final.png")
+    catalog = {"m99": {"id": "M99"}, "m81": {"id": "M81"}}
+    totals = {"by_folder": {"M99": {"slugs": ["m99"]}, "M81": {"slugs": ["m81"]}},
+              "by_slug": {}}
+    build_images.render_images(catalog, totals)                 # full
+    manifest = internal / "derived" / "images.json"
+    before = json.loads(manifest.read_text())
+    _png(config.finished_dir("M99") / "M99_second.png", color=(200, 10, 10))
+    res = build_images.render_images(catalog, totals, slugs=["m99"])
+    after = json.loads(manifest.read_text())
+    assert res["slugs"] == 2
+    assert after["m81"] == before["m81"]                        # untouched
+    assert sorted(im["name"] for im in after["m99"]) == ["M99_final.png",
+                                                         "M99_second.png"]
+
+
+def test_partial_render_drops_a_targeted_object_that_lost_its_images(
+        tmp_path, monkeypatch):
+    root, internal = _setup(tmp_path, monkeypatch)
+    only = config.finished_dir("M99") / "M99_final.png"
+    _png(only)
+    _png(config.finished_dir("M81") / "M81_final.png")
+    catalog = {"m99": {"id": "M99"}, "m81": {"id": "M81"}}
+    totals = {"by_folder": {"M99": {"slugs": ["m99"]}, "M81": {"slugs": ["m81"]}},
+              "by_slug": {}}
+    build_images.render_images(catalog, totals)
+    only.unlink()
+    build_images.render_images(catalog, totals, slugs=["m99"])
+    after = json.loads((internal / "derived" / "images.json").read_text())
+    assert set(after) == {"m81"}
+
+
+def test_partial_render_over_an_unreadable_manifest_renders_everything(
+        tmp_path, monkeypatch):
+    """Unreadable is not empty: merging into it would drop every other object."""
+    root, internal = _setup(tmp_path, monkeypatch)
+    _png(config.finished_dir("M99") / "M99_final.png")
+    _png(config.finished_dir("M81") / "M81_final.png")
+    catalog = {"m99": {"id": "M99"}, "m81": {"id": "M81"}}
+    totals = {"by_folder": {"M99": {"slugs": ["m99"]}, "M81": {"slugs": ["m81"]}},
+              "by_slug": {}}
+    manifest = internal / "derived" / "images.json"
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text("{ truncated")
+    build_images.render_images(catalog, totals, slugs=["m99"])
+    assert set(json.loads(manifest.read_text())) == {"m99", "m81"}
+
+
 def test_thumb_is_cached(tmp_path, monkeypatch):
     root, internal = _setup(tmp_path, monkeypatch)
     src = config.finished_dir("M99") / "x.png"

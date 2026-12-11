@@ -28,6 +28,14 @@ changes a **user** would notice, per release.
   name go to the new one unless you untick that.
   ([#241](https://github.com/mjm1138/m110/issues/241))
 
+### Changed
+- **Importing finished work refreshes the Library faster.** After **Import
+  Finished Work…**, M110 used to re-check your whole collection — every capture,
+  every object's images — before the new image showed in the grid and the
+  inspector. Now it updates only the object you imported into, which takes less than
+  half the time on a large library. Every Sync is also a little quicker: M110 no
+  longer re-reads the header of every stack it has already read.
+
 ### Security
 - **The notes writer now checks where it writes.** Saving an object's notes
   (from the inspector, the assistant's accepted journal entry, or a capture-target
@@ -44,6 +52,16 @@ changes a **user** would notice, per release.
   F9. ([#244](https://github.com/mjm1138/m110/issues/244))
 
 ### Fixed
+- **Imported finished work never appeared in the Deep Sky grid.** After **Import
+  Finished Work…** the inspector showed the new image, but the grid tile kept the
+  old picture (or stayed empty, for an object's first finished image) — for good,
+  however long you waited or wherever you clicked; only restarting M110 showed it.
+  Two things caused it: a refresh after the import never rebuilt the grid, because
+  the import doesn't change your capture totals; and a tile already showing a
+  larger copy of the old picture refused the new one as "smaller" — which it
+  always was once the inspector had narrowed the grid. The grid, the list and the
+  Overview's catalog board now show the new picture as soon as the import's
+  refresh finishes.
 - **A failed stack's log was lost as soon as you tried again.** `m110-stack`
   (Siril or Stackhammer) writes its logs to the same file names on every run, so
   the retry overwrote the only record of why the previous attempt failed. Now a

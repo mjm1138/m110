@@ -125,7 +125,7 @@ DONE.md's archived reference — grep the module name there.
 | `derived.py` | read generated rollups (`derived/*.json`) |
 | `processing.py` | workflow registry (Siril + AstroWizard), `run_autoprep`, `prepare_missing` (creates only absent sandboxes), `reconcile_rejected` |
 | `scan_sessions.py` | `Images/<target>/lights/` → `sessions.jsonl`; header-driven (`DATE-OBS`/`EXPTIME`/`FILTER`, `EQMODE`), Seestar filename only as a fast path; capture facts (TELESCOP/GAIN/CCD-TEMP) from a bounded, per-file-cached header sample (`_HeaderCache`) + the inferred on-device dark (`dark_*`) |
-| `build_derived.py` | totals/priorities/summary/processing/goals JSON; `deep_threshold`; per-model `by_model` + the three-state `status` (rolled up to the most advanced model) |
+| `build_derived.py` | totals/priorities/summary/processing/goals JSON; `deep_threshold`; per-model `by_model` + the three-state `status` (rolled up to the most advanced model); stack headers read through `StackHeaderCache` (`derived/stack_headers.json`) |
 | `integration_goals.py` | integration goals per (object, telescope model): `integration_goals.toml` (`set_goal`/`clear_goal`), `model_key` (preset, else device key), `speed_factor` = (f/f_S50)², `default_goal`, `resolve`, `state` (Initial <25% · in progress · deep), `rollup`, `capture_report` (assistant) |
 | `build_images.py` | thumbnails + heroes + `images.json`, content-hash cached; hero keyed on source identity (`.src` sidecar) |
 | `ingest.py` | read-only scan **plan** (`scan_directory_plan`, recursive, layout registry incl. Seestar + Dwarf 3 + N.I.N.A. + store-shaped `calibration`) + gated `apply_ops` (the only writer); holding area (collision-safe `_hold_names`) + identification aids; kinds `cal-*` → `Calibration/<device>/` |
@@ -142,7 +142,7 @@ DONE.md's archived reference — grep the module name there.
 | `targets.py` | Merge or Rename Capture Target (#241): read-only `plan(source, typed)` → `TargetPlan` (rename = one dir rename + `next-steps.md` path rewrite; merge = frames move first with keep-both, then the source sandbox's verified links/scratch drop and the rest goes to `<sandbox>/archive/merged-<src>-<ts>/`), `fold_journal`, Library retire/rename, alias; gated `apply` (`require_idle`, `siril_inside`, unimported output) |
 | `hints.py` | user-editable finished/intermediate filename vocabulary (`finished_hints` setting) |
 | `objects.py` | journal read/write, frontmatter upserts, per-image curation |
-| `refresh.py` | `run_refresh()` = add_captured_objects → scan → derive → render; `rederive()` = derive only (a goal/scope/optics change) |
+| `refresh.py` | `run_refresh()` = add_captured_objects → scan → derive → render; `rederive()` = derive only (a goal/scope/optics change); `refresh_after_import(target)` = derive + render that target's objects only (Import finished work; `render_images(slugs=)` merges into `images.json`) |
 | `logsetup.py` | rotating log at `~/.m110/logs/m110.log` |
 | `running_app.py` | the GUI's record of itself (`~/.m110/running.json`: pid, data root, its own `m110-stack` argv) so the assistant names the running app's install (`stacker`, `shell_command`: `~`-for-home + `shlex.quote`) |
 | `media.py` | recursive non-catalog media listing, poster resolution, sidecar cleanup |

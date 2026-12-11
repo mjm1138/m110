@@ -4,7 +4,9 @@
 `catalog.prune_superseded_stubs` → `scan_sessions.scan` → `build_derived.compute`
 (in memory) → write `sessions.jsonl` + `derived/*.json` together →
 `build_images.render_images` (thumbnails, heroes, `images.json`). `rederive` is
-the derive step alone, from the sessions already on disk.
+the derive step alone, from the sessions already on disk. `refresh_after_import`
+is what an Import finished work needs: derive, then render only that target's
+objects.
 """
 from __future__ import annotations
 
@@ -75,3 +77,41 @@ def run_refresh(render: bool = True, catalog_captures: bool = True,
             print(f"  image render skipped: {exc}")
     return {"sessions": len(rows), "rendered": rendered, "cataloged": added,
             "superseded": superseded}
+
+
+def refresh_after_import(target: str, slugs=None, should_cancel=None) -> dict:
+    """Refresh after **Import finished work** into one capture target.
+
+    That import adds files to the target's `finished/` (or `stacks/`) and archives
+    the sandbox run. It changes no lights, so the scan is skipped, and no other
+    object's images, so only `target`'s objects are re-rendered (merged into
+    `images.json`). The derive pass still runs whole: processing status, stack
+    metadata and "ready to import" read the sandboxes, and its stack headers are
+    cached. Anything else that changed on disk is picked up by the next full Sync.
+
+    `slugs` adds objects to re-render beyond the ones `target` holds per the
+    derived totals (the object the import was started from). Returns the same
+    shape of summary as `run_refresh`."""
+    def checkpoint():
+        if should_cancel is not None and should_cancel():
+            raise RefreshCancelled
+
+    from . import build_images
+    outputs = build_derived.compute(checkpoint=checkpoint)
+    checkpoint()
+    build_derived.write(outputs)
+    by_folder = outputs["totals"].get("by_folder", {})
+    want = list(dict.fromkeys(
+        list(by_folder.get(target, {}).get("slugs") or []) + list(slugs or [])))
+    rendered = None
+    if want:
+        try:
+            rendered = build_images.render_images(catalog.load_library(),
+                                                  outputs["totals"], slugs=want,
+                                                  checkpoint=checkpoint)
+        except RefreshCancelled:
+            raise
+        except Exception as exc:  # never let rendering break a refresh
+            print(f"  image render skipped: {exc}")
+    return {"sessions": None, "rendered": rendered, "cataloged": [],
+            "superseded": [], "target": target}

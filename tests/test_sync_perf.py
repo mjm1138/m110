@@ -345,9 +345,9 @@ def test_an_unchanged_store_syncs_within_its_read_budget(tmp_path, monkeypatch):
     _gui_sync()                                        # a focus sync
     assert counts == {
         "getheader": 0,        # scan, library, re-match: all cached
-        # build_derived.read_latest_stack_metadata re-opens every stack header
-        # (2 here: the stack and its working_files copy) → REPORT P3
-        "fits.open": 2,
+        # stack headers come from derived/stack_headers.json (REPORT P3, was 2:
+        # the stack and its working_files copy)
+        "fits.open": 0,
         # has_unimported_output byte-compares the working_files copy against the
         # imported stack, once per sync (it was three times) → REPORT P2
         "same_bytes": 1,
@@ -363,3 +363,88 @@ def test_an_unchanged_store_syncs_within_its_read_budget(tmp_path, monkeypatch):
     # target_facts samples three subs per sandboxed target in a new process (its
     # cache is in memory); the library's own headers come from disk now.
     assert counts["getheader"] <= 3 * 2
+
+
+# ── P3: stack headers read through derived/stack_headers.json ────────────────
+
+def _stack_sync():
+    from m110 import refresh
+    refresh.run_refresh(render=False)
+    return derived.load_processing()["folders"]["M 72"]
+
+
+def _count_opens(monkeypatch):
+    opened = []
+    real = fits.open
+
+    def spy(path, *a, **k):
+        opened.append(Path(path).name)
+        return real(path, *a, **k)
+    monkeypatch.setattr(fits, "open", spy)
+    return opened
+
+
+def test_stack_metadata_is_read_once_and_reread_when_the_stack_changes(
+        tmp_path, monkeypatch):
+    seed_root(tmp_path, monkeypatch)
+    _seestar_subs("M 72", 3)
+    stack = config.stacks_dir("M 72") / "M_72_processed.fit"
+    _stack(stack, 3)
+    assert _stack_sync()["stack_meta"]["stack_frames"] == 3
+    opened = _count_opens(monkeypatch)
+    assert _stack_sync()["stack_meta"]["stack_frames"] == 3
+    assert opened == []                                 # unchanged: no header read
+    stack.unlink()
+    _stack(stack, 2)                                    # restacked: a new file
+    st = stack.stat()                                   # (a coarse-clock FS could give
+    os.utime(stack, ns=(st.st_atime_ns, st.st_mtime_ns + 10**9))  # it the same tick)
+    assert _stack_sync()["stack_meta"]["stack_frames"] == 2           # the header's value, not the cache's
+    assert opened == [stack.name]
+
+
+def test_a_stack_header_that_cannot_be_read_is_not_cached(tmp_path, monkeypatch):
+    import json
+    seed_root(tmp_path, monkeypatch)
+    _seestar_subs("M 72", 3)
+    bad = config.stacks_dir("M 72") / "M_72_truncated.fit"
+    bad.parent.mkdir(parents=True, exist_ok=True)
+    bad.write_bytes(b"not a FITS file")
+    good = config.stacks_dir("M 72") / "M_72_processed.fit"
+    _stack(good, 3)
+    _stack_sync()
+    files = json.loads((config.DERIVED_DIR / "stack_headers.json").read_text())["files"]
+    assert set(files) == {"M 72/stacks/M_72_processed.fit"}   # unreadable ≠ absent
+    opened = _count_opens(monkeypatch)
+    _stack_sync()
+    assert opened == [bad.name]                         # asked again, every sync
+
+
+def test_a_removed_stack_drops_out_of_the_cache(tmp_path, monkeypatch):
+    import json
+    seed_root(tmp_path, monkeypatch)
+    _seestar_subs("M 72", 3)
+    a = config.stacks_dir("M 72") / "M_72_a.fit"
+    b = config.stacks_dir("M 72") / "M_72_b.fit"
+    _stack(a, 3)
+    _stack(b, 2)
+    _stack_sync()
+    b.unlink()
+    _stack_sync()
+    files = json.loads((config.DERIVED_DIR / "stack_headers.json").read_text())["files"]
+    assert set(files) == {"M 72/stacks/M_72_a.fit"}
+
+
+def test_a_stack_cache_from_another_version_is_ignored(tmp_path, monkeypatch):
+    import json
+    seed_root(tmp_path, monkeypatch)
+    _seestar_subs("M 72", 3)
+    stack = config.stacks_dir("M 72") / "M_72_processed.fit"
+    _stack(stack, 3)
+    _stack_sync()
+    path = config.DERIVED_DIR / "stack_headers.json"
+    blob = json.loads(path.read_text())
+    for entry in blob["files"].values():
+        entry[1]["count"] = 999                         # what an old reader might have kept
+    blob["version"] = "0.0.0/0"
+    path.write_text(json.dumps(blob))
+    assert _stack_sync()["stack_meta"]["stack_frames"] == 3

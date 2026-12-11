@@ -384,9 +384,121 @@ def _covers_partial_target(obj_header, target: set[str],
     return bool(covers) and covers < target
 
 
+#: The stack cards `read_latest_stack_metadata` keys on, kept per file in
+#: `derived/stack_headers.json` so an unchanged sync opens no stack header (P3 in
+#: docs-archive/sync-perf-2026-12/REPORT.md). Keyed on the path relative to
+#: `Images/` + stat identity (size, mtime_ns, inode): identity only ever says "this
+#: is not the file we read" — the values are always the header's. A header that
+#: can't be read is never kept (unreadable ≠ absent). Derived state: safe to
+#: delete, rebuilt by reading the headers again. Bump `STACK_CARDS_VERSION` when
+#: `_read_stack_cards` records anything new or differently.
+_STACK_CACHE_NAME = "stack_headers.json"
+STACK_CARDS_VERSION = 1
+
+
+def _stack_cache_version() -> str:
+    from . import __version__
+    return f"{__version__}/{STACK_CARDS_VERSION}"
+
+
+def _card(v):
+    """A header value as JSON keeps it (astropy hands back str/int/float/bool;
+    anything else — an undefined card — becomes its string, or None)."""
+    if v is None or isinstance(v, (str, int, float, bool)):
+        return v
+    return str(v)
+
+
+def _read_stack_cards(f: Path) -> dict | None:
+    """The cards a stack is judged by, straight from the header; None when the
+    file can't be read. A file with no stack count/LIVETIME still returns its
+    (empty) cards: "not a stack" is a header fact, cached like any other."""
+    try:
+        from astropy.io import fits
+        with fits.open(f) as hdul:
+            hdr = hdul[0].header
+            # StackingWizard writes the count as NCOMBINE (and WZNSUBS) rather
+            # than Siril's STACKCNT, and no stack DATE at all.
+            return {
+                "count": _card(hdr.get("STACKCNT") or hdr.get("NCOMBINE")
+                               or hdr.get("WZNSUBS")),
+                "livetime": _card(hdr.get("LIVETIME")),
+                "date": _card(hdr.get("DATE")),
+                "wzfprnt": bool(hdr.get("WZFPRNT")),
+                "object": _card(hdr.get("OBJECT")),
+                "exptime": _card(hdr.get("EXPTIME", 0)),
+            }
+    except Exception:
+        return None
+
+
+class StackHeaderCache:
+    """One sync's view of `derived/stack_headers.json` (see `_STACK_CACHE_NAME`).
+    `cards(f)` reads a header only when the file isn't the one last read; `save()`
+    writes what changed and drops entries for files this pass never asked about."""
+
+    def __init__(self):
+        self.path = config.DERIVED_DIR / _STACK_CACHE_NAME
+        self.data: dict[str, list] = {}
+        try:
+            blob = json.loads(self.path.read_text(encoding="utf-8"))
+            if isinstance(blob, dict) and blob.get("version") == _stack_cache_version():
+                self.data = dict(blob.get("files") or {})
+        except (OSError, ValueError):
+            pass                                  # a cache: read the headers instead
+        self.used: set[str] = set()
+        self.dirty = False
+
+    @staticmethod
+    def _key(f: Path) -> str:
+        try:
+            return str(f.relative_to(config.IMAGES_DIR))
+        except ValueError:
+            return str(f)
+
+    def cards(self, f: Path, st: os.stat_result | None = None) -> dict | None:
+        try:
+            st = st or f.stat()
+        except OSError:
+            return None
+        ident = [st.st_size, st.st_mtime_ns, st.st_ino]
+        key = self._key(f)
+        self.used.add(key)
+        hit = self.data.get(key)
+        if isinstance(hit, list) and len(hit) == 2 and hit[0] == ident \
+                and isinstance(hit[1], dict):
+            return hit[1]
+        cards = _read_stack_cards(f)
+        if cards is None:
+            self.data.pop(key, None)              # never keep a failed read
+            self.dirty = True
+            return None
+        self.data[key] = [ident, cards]
+        self.dirty = True
+        return cards
+
+    def save(self) -> None:
+        stale = set(self.data) - self.used
+        if not (self.dirty or stale):
+            return
+        for k in stale:
+            del self.data[k]
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.path.with_name(self.path.name + ".tmp")
+            tmp.write_text(json.dumps({"version": _stack_cache_version(),
+                                       "files": self.data}, sort_keys=True),
+                           encoding="utf-8")
+            os.replace(tmp, self.path)
+            self.dirty = False
+        except OSError:
+            pass                                  # a cache; the values in hand stand
+
+
 def read_latest_stack_metadata(folder: Path,
                                target_slugs: list[str] | None = None,
-                               catalog_slugs: set[str] | None = None) -> dict | None:
+                               catalog_slugs: set[str] | None = None,
+                               cache: StackHeaderCache | None = None) -> dict | None:
     """Read STACKCNT / LIVETIME / EXPTIME from the latest .fit/.fits stack file
     in `folder` (root), `folder/stacks/` (post-migration), or
     `folder/working_files/`.
@@ -425,11 +537,10 @@ def read_latest_stack_metadata(folder: Path,
     Returns a dict with stack_frames, stack_integration_min,
     stack_integration_hms, stack_exposure_s, stack_file, and stacked_at,
     or None if no eligible file found (no .fit/.fits with STACKCNT header).
+
+    Headers are read through `cache` (a `StackHeaderCache`) when given — a sync
+    passes one, so an unchanged stack is never re-opened.
     """
-    try:
-        from astropy.io import fits
-    except ImportError:
-        return None
 
     target = set(target_slugs or ())
     if len(target) > 1 and catalog_slugs is None:
@@ -455,36 +566,38 @@ def read_latest_stack_metadata(folder: Path,
             if not config.is_fits_file(f.name):
                 continue
             try:
-                with fits.open(f) as hdul:
-                    hdr = hdul[0].header
-                    # StackingWizard writes the count as NCOMBINE (and WZNSUBS)
-                    # rather than Siril's STACKCNT, and no stack DATE at all.
-                    cnt = (hdr.get("STACKCNT") or hdr.get("NCOMBINE")
-                           or hdr.get("WZNSUBS"))
-                    live = hdr.get("LIVETIME")
-                    if not (cnt and live):
-                        continue
-                    made = hdr.get("DATE")
-                    if not made and hdr.get("WZFPRNT"):
-                        # Its DATE-OBS is the first frame's, not the stack's. The
-                        # file's own mtime is when it was written — trusted only
-                        # because import preserves the source's (a copy's would lie).
-                        made = datetime.fromtimestamp(
-                            f.stat().st_mtime, timezone.utc
-                        ).strftime("%Y-%m-%dT%H:%M:%S")
-                    stacks.append({
-                        "partial": _covers_partial_target(
-                            hdr.get("OBJECT"), target, catalog_slugs),
-                        "dir_priority": pr,
-                        "date": made or "",
-                        "mtime": f.stat().st_mtime,
-                        "stack_file": f.name,
-                        "stack_frames": int(cnt),
-                        "stack_integration_min": round(float(live) / 60, 1),
-                        "stack_integration_hms": fmt_hm(float(live) / 60),
-                        "stack_exposure_s": float(hdr.get("EXPTIME", 0)),
-                        "stacked_at": made,
-                    })
+                st = f.stat()
+            except OSError:
+                continue                          # vanished mid-pass
+            cards = cache.cards(f, st) if cache is not None else _read_stack_cards(f)
+            if cards is None:
+                continue                          # unreadable: no evidence either way
+            try:
+                cnt, live = cards.get("count"), cards.get("livetime")
+                if not (cnt and live):
+                    continue
+                made = cards.get("date")
+                mtime = st.st_mtime
+                if not made and cards.get("wzfprnt"):
+                    # Its DATE-OBS is the first frame's, not the stack's. The
+                    # file's own mtime is when it was written — trusted only
+                    # because import preserves the source's (a copy's would lie).
+                    made = datetime.fromtimestamp(
+                        mtime, timezone.utc
+                    ).strftime("%Y-%m-%dT%H:%M:%S")
+                stacks.append({
+                    "partial": _covers_partial_target(
+                        cards.get("object"), target, catalog_slugs),
+                    "dir_priority": pr,
+                    "date": made or "",
+                    "mtime": mtime,
+                    "stack_file": f.name,
+                    "stack_frames": int(cnt),
+                    "stack_integration_min": round(float(live) / 60, 1),
+                    "stack_integration_hms": fmt_hm(float(live) / 60),
+                    "stack_exposure_s": float(cards.get("exptime") or 0),
+                    "stacked_at": made,
+                })
             except Exception:
                 continue
 
@@ -678,6 +791,7 @@ def build_processing(totals: dict, overrides: dict | None,
     if not config.IMAGES_DIR.is_dir():
         return {"folders": {}, "queue": [], "generated_at": now_iso}
 
+    stack_cache = StackHeaderCache()
     for fname, t in by_folder.items():
         if checkpoint:
             checkpoint()
@@ -727,7 +841,8 @@ def build_processing(totals: dict, overrides: dict | None,
         # Read STACKCNT / LIVETIME / DATE from the most recent stack file's
         # FITS header (post-Siril). DATE = when the stack was made; the frames
         # captured after it are the unintegrated ones.
-        stack_meta = (read_latest_stack_metadata(folder, t.get("slugs"), cat_slugs)
+        stack_meta = (read_latest_stack_metadata(folder, t.get("slugs"), cat_slugs,
+                                                 cache=stack_cache)
                       if processed else None)
         stacked_at = (stack_meta.get("stacked_at") or "") if stack_meta else ""
         stack_date = stacked_at[:10]
@@ -820,6 +935,9 @@ def build_processing(totals: dict, overrides: dict | None,
             "priority": ov.get("priority"),
             "slugs": t.get("slugs", []),
         }
+    # Only after a whole pass: `save` drops the entries this pass never asked
+    # about, and a cancelled pass never gets here.
+    stack_cache.save()
 
     # Build a queue ordered by what most needs attention.
     priority_score = {

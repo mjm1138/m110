@@ -9,10 +9,12 @@ from tests._helpers import seed_capture, seed_root
 
 def _derived_state():
     files = [config.SESSIONS_JSONL, *sorted(config.DERIVED_DIR.glob("*.json"))]
-    # session_headers.json is the scan's per-file header cache, not a rollup: keyed
-    # by file identity, so saving it from a scan that was then cancelled is harmless.
+    # session_headers.json / stack_headers.json are per-file header caches, not
+    # rollups: keyed by file identity, so saving one from a sync that was then
+    # cancelled is harmless.
     out = {f.name: f.read_bytes() for f in files
-           if f.is_file() and f.name != "session_headers.json"}
+           if f.is_file() and f.name not in ("session_headers.json",
+                                             "stack_headers.json")}
     if "processing.json" in out:                  # stamps generated_at on every write
         proc = json.loads(out["processing.json"])
         proc.pop("generated_at", None)

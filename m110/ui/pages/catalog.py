@@ -79,6 +79,7 @@ class CatalogPage(QWidget):
 
     editing_changed = Signal(bool)   # journal editor open/close (shell locks nav)
     dirty = Signal()                 # disk changed (import) → shell should refresh
+    finished_imported = Signal(str, str)   # (target, slug): Import finished work landed
     notes_saved = Signal(str)        # Object Notes saved → shell reloads other views
     pins_changed = Signal()          # Pin/Deprioritize override toggled → lightweight reload (#3)
     goals_changed = Signal()         # integration goal / goal scope changed; derived rebuilt
@@ -90,6 +91,7 @@ class CatalogPage(QWidget):
         super().__init__(parent)
         self._cat = library_or_empty()       # a malformed file: the sync reports it
         self._totals = derived.totals_by_slug()
+        self._heroes = self._hero_signature()
         self._sort_col = 0
         self._sort_order = Qt.AscendingOrder
         self._catalog_filter = None       # None = all objects; else a catalog id
@@ -267,6 +269,13 @@ class CatalogPage(QWidget):
         new_totals = derived.totals_by_slug()
         changed = (new_cat != self._cat) or (new_totals != self._totals)
         self._cat, self._totals = new_cat, new_totals
+        # An Import finished work moves no totals but can re-render a hero: the
+        # tiles and rows only re-request their thumbnails on a rebuild, so a new
+        # hero is a change too (one stat per captured object).
+        heroes = self._hero_signature()
+        if heroes != self._heroes:
+            self._heroes = heroes
+            changed = True
         # Goals and captures both move which catalogs are worth filtering by.
         offered = self._offered_catalogs()
         if offered != self._catalogs:
@@ -278,6 +287,16 @@ class CatalogPage(QWidget):
             self._update_stat()
         else:
             self._refresh_open_detail()    # cheap: pick up image-only changes
+
+    def _hero_signature(self) -> dict[str, int]:
+        """{slug: hero JPG mtime_ns} for the captured objects that have one."""
+        sig = {}
+        for slug in self._totals:
+            try:
+                sig[slug] = (config.HERO_DIR / f"{slug}.jpg").stat().st_mtime_ns
+            except OSError:
+                continue
+        return sig
 
     def _update_stat(self):
         members = self._filter_members()
@@ -1006,5 +1025,5 @@ class CatalogPage(QWidget):
             return
         from m110.ui.import_dialog import ImportDialog
         dlg = ImportDialog(target, slug, workflow=wf, parent=self)
-        dlg.imported.connect(lambda _t: self.dirty.emit())
+        dlg.imported.connect(lambda t, s=slug: self.finished_imported.emit(t, s))
         dlg.exec()
