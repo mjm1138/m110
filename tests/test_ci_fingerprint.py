@@ -1,9 +1,8 @@
 """`tools/ci_fingerprint.py`: CI's skip decision. A wrong tier silently skips
 tests, so the lists are guarded here, not just the arithmetic."""
-import io
+import ast
 import re
 import sys
-import tokenize
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -82,28 +81,36 @@ def test_every_listed_note_exists():
         assert (ROOT / g.rstrip("/*")).exists(), g
 
 
-def _string_literals(path: Path):
-    """Every string-literal token's text in a Python file (docstrings included;
-    comments are not tokens of this kind)."""
-    toks = tokenize.generate_tokens(io.StringIO(path.read_text(encoding="utf-8")).readline)
-    for t in toks:
-        if t.type == tokenize.STRING or t.type == getattr(tokenize, "FSTRING_MIDDLE", -1):
-            yield t.string
+def _string_values(path: Path):
+    """Every string literal's value in a Python file, docstrings included. An
+    f-string is one value, its fields as ``{}`` — read through `ast`, not the
+    tokenizer, whose f-string tokens differ between 3.11 and 3.12+ (the guard
+    once matched a URL on 3.11 only)."""
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    inner = {id(v) for n in ast.walk(tree) if isinstance(n, ast.JoinedStr)
+             for v in n.values}
+    for n in ast.walk(tree):
+        if isinstance(n, ast.JoinedStr):
+            yield "".join(v.value if isinstance(v, ast.Constant) else "{}"
+                          for v in n.values)
+        elif isinstance(n, ast.Constant) and isinstance(n.value, str) \
+                and id(n) not in inner:
+            yield n.value
 
 
 def test_no_code_reads_a_note():
     """The notes tier is skipped outright, so nothing may open one. A path
     literal — a string that *is* the name or ends in `/<name>` — would; prose
-    mentioning a note (docstrings) is fine."""
+    mentioning a note (docstrings) and a URL to one are fine."""
     names = [g for g in cf.NOTES if not g.endswith("*")]
-    pat = re.compile(r"""^[rbfu]*['"]{1,3}(?:.*/)?(%s)['"]{1,3}$"""
-                     % "|".join(re.escape(n) for n in names))
-    archive = re.compile(r"""^[rbfu]*['"]docs-archive(/|['"])""")
+    pat = re.compile(r"^(?:.*/)?(%s)$" % "|".join(re.escape(n) for n in names))
+    archive = re.compile(r"^docs-archive(/|$)")
     files = [*ROOT.glob("m110/**/*.py"), *ROOT.glob("tools/*.py"),
              *ROOT.glob("tests/*.py"), *ROOT.glob("packaging/**/*.py")]
     own = {ROOT / "tools/ci_fingerprint.py", Path(__file__).resolve()}  # list them by design
     hits = [(f.relative_to(ROOT), s) for f in files if f.resolve() not in own
-            for s in _string_literals(f) if pat.match(s) or archive.match(s)]
+            for s in _string_values(f)
+            if "://" not in s and (pat.match(s) or archive.match(s))]
     assert not hits, f"code reads a file ci_fingerprint calls a note: {hits}"
 
 
