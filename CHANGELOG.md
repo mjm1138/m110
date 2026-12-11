@@ -52,6 +52,17 @@ changes a **user** would notice, per release.
   F9. ([#244](https://github.com/mjm1138/m110/issues/244))
 
 ### Fixed
+- **"In stack" no longer overcounts a blended image.** When you combine stacks
+  with Siril's RGB composition (an Ha blend, say), Siril adds up the frame count
+  and integration time of every layer, so the same frames get counted once per
+  colour channel. Processing then showed more integration "in stack" than you
+  ever captured (M81 M82: 64 hours from 30 hours of subs) and a meaningless
+  rejection rate. M110 now works out the real figure from the stacks the blend
+  was made from, when they are still in the target's folder or its Siril
+  archives. When they aren't but the blend records its base stack, the figure is
+  shown as a lower bound ("≥ 10:46"), with no rejection rate. Hover the cell to
+  see which it is. Only when neither is possible does it fall back to your newest
+  stack whose numbers add up.
 - **Imported finished work never appeared in the Deep Sky grid.** After **Import
   Finished Work…** the inspector showed the new image, but the grid tile kept the
   old picture (or stayed empty, for an object's first finished image) — for good,

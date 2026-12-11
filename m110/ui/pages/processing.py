@@ -139,9 +139,12 @@ class ProcessingPage(QScrollArea):
                     f"{f.get('integration_hms', '')} ({f.get('frames', 0)} fr)",
                     f.get("integration_min", 0.0))))
                 sm = f.get("stack_meta")
-                tbl.setItem(r, 2, make_numeric(NumItem(
-                    f"{sm['stack_integration_hms']} ({sm['stack_frames']} fr)" if sm else "—",
-                    sm["stack_integration_min"] if sm else -1)))
+                in_stack = make_numeric(NumItem(
+                    derived.stack_integration_label(sm),
+                    sm["stack_integration_min"] if sm else -1))
+                if note := derived.stack_count_note(sm):
+                    in_stack.setToolTip(note)
+                tbl.setItem(r, 2, in_stack)
                 tbl.setItem(r, 3, make_numeric(NumItem(
                     f"{sm['stack_rejection_pct']}%" if sm and 'stack_rejection_pct' in sm else "—",
                     sm["stack_rejection_pct"] if sm and 'stack_rejection_pct' in sm else -1)))

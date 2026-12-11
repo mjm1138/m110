@@ -25,6 +25,9 @@ small rendered PNGs) that exercises the whole app:
   * a captured-but-uncatalogued folder (IC 1396)     → auto-cataloging on refresh +
         the "Enrich online" / Add-object target (in no bundled catalog)
   * a multi-object folder ("M81 M82")                → many-to-many target→object
+  * **composite stacks** (Siril RGB composition sums its layers' counts): M81 M82's
+        blend decomposes against its two layer stacks (In stack 14 fr, not 38);
+        NGC 7000's has only a SUBEXPS base → "≥ 0:03 (18 fr)", a lower bound
   * **#241 merge + rename**: "C 6" (two filters → a split, hardlinked siril/ after
         the first Sync; an orphan journal holding the hero pin) beside a real
         "NGC 6543" (the live journal with the proper name) → Merge or Rename
@@ -455,12 +458,37 @@ def build(out: Path):
     # M81 M82 — multi-object capture folder
     ra, dec = C("m81")
     _lights("M81 M82", "M81 M82", ra, dec, 20, "LP", base + timedelta(days=5), 16, 800)
+    # …and an RGB-composition blend of two stacks of them, whose header sums its
+    # layers (3×10 + 2×4 = 38 frames from 16 captured): Processing's In stack
+    # must read 14 fr (0:05), decomposed from the two layer stacks beside it.
+    blend_t = base + timedelta(days=5, hours=2)
+    _stack_fits(config.stacks_dir("M81 M82") / "M81_M82_10x20sec_og.fit", "M81 M82",
+                ra, dec, 20, "LP", blend_t, 810, frames=10, history=[])
+    _stack_fits(config.stacks_dir("M81 M82") / "M81_M82_4x20sec_ha_og.fit", "M81 M82",
+                ra, dec, 20, "LP", blend_t + timedelta(minutes=5), 811, frames=4, history=[])
+    _stack_fits(config.stacks_dir("M81 M82") / "M81_M82_HaBlend_final.fit", "M81 M82",
+                ra, dec, 20, "LP", blend_t + timedelta(hours=1), 812, frames=38,
+                history=["RGB composition", "VeraLux v1.5.2 Stretch"])
+    with fits.open(config.stacks_dir("M81 M82") / "M81_M82_HaBlend_final.fit",
+                   mode="update") as hdul:
+        hdul[0].header["LIVETIME"] = 3 * 200 + 2 * 80     # the summed layers
+        hdul[0].header["EXPTIME"] = -1.25                  # Siril's merged nonsense
 
     # NGC 7000 (C20, North America) — captured; becomes a known Caldwell member once
     # the Caldwell goal is activated below (multi-id label "C20 (NGC 7000)").
     _lights("NGC 7000", "NGC 7000", 314.7, 44.5, 10, "LP", base + timedelta(days=6), 20, 900)
     _seestar_stack("NGC 7000", "NGC 7000", 314.7, 44.5, 100, 10, "LP",
                    base + timedelta(days=6, hours=1), 950)
+    # A blend whose layer stacks aren't on disk, only the SUBEXPS card of its base
+    # (18×10 s, summed ×3): In stack reads "≥ 0:03 (18 fr)", lower bound, with
+    # its tooltip saying why and no Rejected %.
+    _stack_fits(config.stacks_dir("NGC 7000") / "NGC_7000_HaBlend_final.fit",
+                "NGC 7000", 314.7, 44.5, 10, "LP", base + timedelta(days=6, hours=2),
+                951, frames=54, history=["RGB composition"])
+    with fits.open(config.stacks_dir("NGC 7000") / "NGC_7000_HaBlend_final.fit",
+                   mode="update") as hdul:
+        hdul[0].header["SUBEXPS"] = "18x10"
+        hdul[0].header["EXPTIME"] = -3.5
 
     # IC 1396 (Elephant Trunk) — captured but in NO bundled catalog and not in the
     # reference: auto-cataloged as a minimal stub on first refresh; the "Enrich
@@ -990,6 +1018,19 @@ def verify(out: Path):
     assert m81 == {("M81_final.png", "render"),
                    ("M81_mosaic_wizardstack_4f.fits", "stack")}, m81
     print(f"  sessions parsed: {len(sessions)} across {len(objs)} folders {sorted(objs)}")
+
+    # Composite stacks: the summed header is resolved, not reported.
+    from m110 import build_derived
+    def _captured(folder):
+        sess = [s for s in sessions if s["object_dir"] == folder]
+        return lambda d: sum(build_derived._split_session(s, d)[0] for s in sess)
+    for folder, slugs, want in (("M81 M82", ["m81", "m82"], (14, "layers", False)),
+                                ("NGC 7000", ["ngc-7000"], (18, "subexps", True))):
+        sm = build_derived.read_latest_stack_metadata(
+            config.target_dir(folder), slugs, captured_by=_captured(folder))
+        got = (sm["stack_frames"], sm["stack_count_basis"],
+               bool(sm.get("stack_count_lower_bound")))
+        assert got == want, (folder, sm)
 
     # #241: the merge and rename fixtures preview as the runbook says.
     from m110 import targets

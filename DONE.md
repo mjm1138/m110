@@ -635,6 +635,39 @@ so the fix is `wait()`-before-delete, not a test).
 
 ---
 
+## Composite stacks: "In stack" counts the frames behind a blend *(2026-12-10, `feature/composite-stack-counts`)*
+
+**Why.** Live `M81 M82` read *In stack* 64:37 (10788 fr) beside 30:16 raw. Its
+newest stack, `M81_M82_HaBlend_2026-11_final.fit`, starts its HISTORY with
+`RGB composition`: Siril sums each layer's `STACKCNT`/`LIVETIME` into the result,
+and the totals were exactly 6× its own `SUBEXPS = '1517x20+281x30'` (1798 fr,
+38770 s), with `EXPTIME = -263.06`. July's `M81-M82_finished.fit` (no composition
+line left in its HISTORY) claimed 11128 fr / 241980 s = 3×(3256, 71320) +
+2×(680, 14010) — its broadband and LP layer stacks were still in
+`siril/{IRCUT,LP}/archive/`. Rejection clipped to 0%.
+
+**What.** `build_derived`: `_read_stack_cards` adds `composed` + `subexps`
+(`STACK_CARDS_VERSION` 2). `read_latest_stack_metadata(captured_by=)` runs every
+candidate through `_resolve_counts`: a summed signal (`_summed_signal`: composition
+HISTORY or EXPTIME < 0) or an impossible count (> `captured_by(DATE)`, from the
+sessions via `_split_session`) → `decompose_counts` over `_layer_pool` (every
+non-summed, possible, not-later stack under the target, pruning subs/calibration/
+`process/`; through the sync's header cache) — unique exact match on both totals, or
+nothing → else `parse_subexps` exact multiple → lower bound → else drop (summed) /
+keep (only impossible). New `stack_meta` keys: `stack_count_basis`,
+`stack_layers`, `stack_count_lower_bound`; a lower bound gets no rejection%.
+UI reads go through `derived.stack_integration_label` / `stack_count_note`
+(tooltip). Corpus: M81 M82 (layers) + NGC 7000 (SUBEXPS), self-checked.
+
+**Decided.** Falling back to an older stack is last resort, not the default: it
+understates what was integrated and overstates *+ new* (the user's call). The
+decomposition is deliberately strict (both totals exact, one distinct answer)
+since a wrong match would be presented as fact. On the live store it costs 0.2 s
+uncached for M81 M82; an unchanged sync after opens no header (the walk still
+lists the target's non-sub folders, only for a target whose stack needs resolving).
+
+---
+
 ## Imported work shows in the grid; Import finished work refreshes only its target; stack headers cached *(2026-12-10, `feature/import-refresh`)*
 
 **Why.** After Import finished work the grid took several seconds to show the new
