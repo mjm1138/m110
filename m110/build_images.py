@@ -304,10 +304,27 @@ def render_images(catalog: dict, totals: dict, slugs=None, progress=None,
                   checkpoint=None) -> dict:
     """Generate thumbnails + heroes for captured objects and write images.json.
 
+    `slugs` limits the work to those objects (an import into one capture target):
+    their entries are replaced in the existing manifest and every other entry is
+    kept as it was.
+
     `checkpoint()`, when given, is called per object and may raise to abandon the
     render: images.json and the orphan prune only happen at the end, so the
     previous manifest stays intact and still points at files that exist."""
     by_folder = totals.get("by_folder", {})
+    manifest_path = config.DERIVED_DIR / "images.json"
+    previous: dict = {}
+    if slugs is not None and manifest_path.exists():
+        # A targeted render rewrites only its own slugs' entries, so it needs the
+        # rest of the manifest. One that can't be read is not an empty one:
+        # render everything instead, which rebuilds it whole.
+        try:
+            previous = json.loads(manifest_path.read_text(encoding="utf-8"))
+            if not isinstance(previous, dict):
+                raise ValueError("images.json is not an object")
+        except (OSError, ValueError):
+            return render_images(catalog, totals, progress=progress,
+                                 checkpoint=checkpoint)
     renders = config.RENDERS_DIR
     hero_dir = config.HERO_DIR
     renders.mkdir(parents=True, exist_ok=True)
@@ -351,10 +368,18 @@ def render_images(catalog: dict, totals: dict, slugs=None, progress=None,
         if progress:
             progress(i, len(targets))
 
+    if slugs is not None:
+        # Merge: the targeted slugs' fresh entries over the previous manifest, and
+        # a targeted slug that no longer has images drops out of it.
+        redone = set(targets)
+        merged = {k: v for k, v in previous.items() if k not in redone}
+        merged.update(manifest)
+        manifest = merged
     config.DERIVED_DIR.mkdir(parents=True, exist_ok=True)
-    (config.DERIVED_DIR / "images.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
-    # Prune orphaned derivatives — only on a FULL render (a `slugs=` subset would
-    # make the manifest partial, so its "active" set is incomplete). Content-hashed
+    manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    # Prune orphaned derivatives — only on a FULL render (a `slugs=` render merged
+    # the other slugs' entries unchecked, so their "active" set is only as good as
+    # the last full sync left it; that sync prunes what this leaves). Content-hashed
     # thumbnail names change when a source reprocesses, leaving the old file behind
     # (#14: disk hygiene — gallery correctness is unaffected since images.json points
     # at current hashes).

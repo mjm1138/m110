@@ -372,3 +372,64 @@ def test_qss_colours_goal_bars_by_status_not_accent():
                           ("initial", tokens.DARK.status_initial)):
         assert f'QProgressBar[status="{status}"]::chunk {{ background-color: {color};' in sheet
     assert 'QFrame[card="true"]' in sheet
+
+
+# ── a re-rendered hero replaces the tile's thumbnail ────────────────────────
+def _solid(px, color):
+    img = QImage(px, px, QImage.Format.Format_RGB32)
+    img.fill(QColor(color))
+    return QPixmap.fromImage(img)
+
+
+def _rewrite(path, color, bump_s):
+    """Rewrite an image file as a new version (a later mtime, as a re-render has)."""
+    import os
+    _solid(32, color).save(str(path), "JPG")
+    st = path.stat()
+    os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns + bump_s * 10**9))
+
+
+def test_a_new_hero_replaces_a_sharper_old_one(qapp, tmp_path):
+    """The live bug: the old hero was decoded at 195 px while the tiles were wide;
+    after the inspector narrowed them, the new hero's 169 px decode was refused as
+    "smaller than what we have" — forever. A smaller decode of the *same* picture
+    is still refused."""
+    from m110.ui.widgets import ThumbnailSlots
+    hero = tmp_path / "m82.jpg"
+    _rewrite(hero, "#202020", 0)
+    s = ThumbnailSlots()
+    old = s.want("m82", hero)
+    assert s.offer("m82", _solid(195, "#202020"), old)
+    assert not s.offer("m82", _solid(169, "#202020"), old)      # same picture, smaller
+    _rewrite(hero, "#e02020", 5)                                # the import's new hero
+    new = s.want("m82", hero)
+    assert new != old
+    assert not s.offer("m82", _solid(300, "#202020"), old)      # a late decode of the old one
+    assert s.offer("m82", _solid(169, "#e02020"), new)          # the new one wins, smaller or not
+    assert s.get("m82").width() == 169
+
+
+def test_tile_model_shows_a_rerendered_hero(qapp, tmp_path):
+    hero = tmp_path / "m82.jpg"
+    _rewrite(hero, "#202020", 0)
+    m = TileModel()
+    m.set_items([TileItem(key="m82", thumb_path=hero, title="M82")])
+    stamp = m._thumbs.want("m82", hero)
+    m._on_thumb("m82", _solid(195, "#202020"), stamp)
+    _rewrite(hero, "#e02020", 5)
+    m.set_items([TileItem(key="m82", thumb_path=hero, title="M82")])   # the rebuild
+    stamp = m._thumbs.want("m82", hero)
+    m._on_thumb("m82", _solid(169, "#e02020"), stamp)
+    pm = m.data(m.index(0), Qt.ItemDataRole.DecorationRole)
+    assert pm.width() == 169
+    assert QColor(pm.toImage().pixel(5, 5)).red() > 200
+
+
+def test_a_tile_whose_hero_went_away_drops_its_thumbnail(qapp, tmp_path):
+    hero = tmp_path / "m82.jpg"
+    _rewrite(hero, "#202020", 0)
+    m = TileModel()
+    m.set_items([TileItem(key="m82", thumb_path=hero, title="M82")])
+    m._on_thumb("m82", _solid(64, "#202020"), m._thumbs.want("m82", hero))
+    m.set_items([TileItem(key="m82", thumb_path=None, title="M82")])
+    assert m.data(m.index(0), Qt.ItemDataRole.DecorationRole) is None

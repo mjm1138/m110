@@ -923,6 +923,13 @@ Corpus, after the first Sync (so `C 6` has its split `siril/IRCUT` + `siril/LP`)
       does Siril's `process/` scratch, which is **not** in the new archive folder
       (`config.SANDBOX_SCRATCH`; the next Naztronomy run asks to clear it).
       `Images/<target>/lights/` originals are untouched.
+- [ ] **Only that object refreshes:** with the inspector **open** (it narrows the
+      grid — the case that used to keep the old picture forever), right after the
+      import Deep Sky's grid tile, the list row and the inspector show the new hero
+      within a couple of seconds, as does the Overview board's cell, the
+      Processing page no longer lists the object under *Ready to import*, and
+      another object's gallery still shows all its images (the refresh re-renders
+      only the imported target's objects and merges `derived/images.json`).
 - [ ] **Re-import keeps the hero:** process again, import again → the hero picker
       defaults to **"Keep current (…)"**; a second `archive/<timestamp>/` appears
       alongside the first.

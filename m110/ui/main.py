@@ -35,7 +35,7 @@ from m110.ui.pages.media import MediaPage
 from m110.ui.pages.journal import JournalPage
 from m110.ui.sidebar import PLACES, Sidebar
 from m110.ui.toolbar import HEIGHT as HEADER_HEIGHT, TRAFFIC_LIGHT_INSET, DragArea, HeaderBar
-from m110.ui.widgets import modal_loop_active, defer
+from m110.ui.widgets import modal_loop_active, defer, drain_worker
 from m110.ui import theme
 
 APP_NAME = "M110"
@@ -63,17 +63,34 @@ def recalibrated_message(targets) -> str:
 
 class RefreshWorker(QThread):
     """Runs the (potentially slow) scan+derive+prepare-missing off the UI thread.
-    `cancel` stops it at the next safe point, emitting nothing (quit uses it)."""
+    `cancel` stops it at the next safe point, emitting nothing (quit uses it).
+
+    With `import_target`, it runs only what an Import finished work into that
+    capture target needs (`refresh.refresh_after_import`: derive, then re-render
+    that target's objects): no scan, and no sandbox upkeep, since the import
+    changed no lights, no rejections and no calibration."""
     done = Signal(dict)
     failed = Signal(str)
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, *, import_target: str | None = None,
+                 import_slug: str | None = None):
         super().__init__(parent)
         self.cancel = threading.Event()
+        self.import_target = import_target
+        self.import_slug = import_slug
 
     def run(self):
         from m110.refresh import RefreshCancelled
         try:
+            if self.import_target is not None:
+                from m110.refresh import refresh_after_import
+                summary = refresh_after_import(
+                    self.import_target,
+                    slugs=[self.import_slug] if self.import_slug else None,
+                    should_cancel=self.cancel.is_set)
+                if not self.cancel.is_set():
+                    self.done.emit(summary)
+                return
             from m110.refresh import run_refresh
             from m110 import processing
             summary = run_refresh(should_cancel=self.cancel.is_set)
@@ -192,6 +209,7 @@ class MainWindow(QMainWindow):
         self._enrich_worker = None
         self._ready = False
         self._refreshing = False
+        self._queued_imports: list[tuple[str, str]] = []   # (target, slug)
         self._last_refresh = 0.0
         self._prep_feedback = False
         self._backup_worker = None
@@ -325,6 +343,7 @@ class MainWindow(QMainWindow):
         # Routing + locking.
         self.catalog.editing_changed.connect(self._on_editing_changed)
         self.catalog.dirty.connect(self._do_refresh)
+        self.catalog.finished_imported.connect(self._refresh_after_import)
         self.catalog.notes_saved.connect(self._on_notes_saved)
         self.catalog.pins_changed.connect(self._on_pins_changed)
         self.catalog.goals_changed.connect(self._on_goals_changed)
@@ -1357,19 +1376,49 @@ class MainWindow(QMainWindow):
             return
         if getattr(self, "import_page", None) is not None and self.import_page.is_busy():
             return                         # don't race an in-progress import's autoprep
+        self._start_refresh_worker(RefreshWorker(self))
+
+    def _start_refresh_worker(self, worker: "RefreshWorker") -> None:
         self._refreshing = True
         self.refresh_action.setEnabled(False)
         self._update_status(extra="  ·  Syncing…")
-        self._worker = RefreshWorker(self)
+        # The previous worker emitted its result from inside run(): wait for it to
+        # really finish before dropping it, or quit could destroy a live QThread.
+        drain_worker(self._worker)
+        self._worker = worker
         self._worker.done.connect(self._on_refresh_done)
         self._worker.failed.connect(self._on_refresh_failed)
         self._worker.start()
+
+    def _refresh_after_import(self, target: str, slug: str = "") -> None:
+        """Import finished work landed in `target`: derive and re-render just that
+        target's objects (`refresh.refresh_after_import`) instead of a full Sync,
+        which rescans every capture and re-renders every object. A sync already
+        running may have started before the files were copied, so the import's
+        refresh is queued behind it rather than dropped."""
+        if not self._ready:
+            return
+        if self._refreshing:
+            self._queued_imports.append((target, slug))
+            return
+        if getattr(self, "import_page", None) is not None and self.import_page.is_busy():
+            return              # the telescope import ends in a full Sync of its own
+        self._start_refresh_worker(
+            RefreshWorker(self, import_target=target, import_slug=slug or None))
+
+    def _run_queued_import_refresh(self) -> None:
+        if self._queued_imports and not self._refreshing:
+            target, slug = self._queued_imports.pop(0)
+            self._refresh_after_import(target, slug)
 
     def _on_refresh_done(self, summary: dict):
         self._refreshing = False
         self._last_refresh = time.monotonic()
         self.refresh_action.setEnabled(True)
         self._apply_refresh(summary)
+        # Not from inside this slot: the worker that called it is still in run().
+        if self._queued_imports:
+            QTimer.singleShot(0, self, self._run_queued_import_refresh)
 
     def _apply_refresh(self, summary: dict):
         """Rebuild every page from the refreshed store — but **never** while a modal
@@ -1500,6 +1549,8 @@ class MainWindow(QMainWindow):
         self._last_refresh = time.monotonic()
         self.refresh_action.setEnabled(True)
         self._update_status(extra=f"  ·  Sync failed: {msg}")
+        if self._queued_imports:
+            QTimer.singleShot(0, self, self._run_queued_import_refresh)
 
     # ---- clean shutdown ----
     def _stop_worker(self) -> None:

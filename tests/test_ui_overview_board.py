@@ -246,3 +246,30 @@ def test_goals_section_is_bars_not_a_table(tmp_path, monkeypatch, qapp):
     finally:
         page.deleteLater()
         qapp.processEvents()
+
+
+def test_board_shows_a_rerendered_hero_after_set_cells(qapp, tmp_path):
+    """Same rule as the Deep Sky grid: set_cells keeps the old pixmap to avoid a
+    flash, but a new hero must replace it even when it decodes smaller."""
+    import os
+    from PySide6.QtGui import QColor, QImage, QPixmap
+    hero = tmp_path / "m1.jpg"
+
+    def solid(px, color):
+        img = QImage(px, px, QImage.Format.Format_RGB32)
+        img.fill(QColor(color))
+        return QPixmap.fromImage(img)
+    solid(32, "#202020").save(str(hero), "JPG")
+    cells = _cells(n=10, captured=("m1",))
+    b = _board(qapp, cells)
+    try:
+        b.set_cells(cells, {"m1": hero}, {})
+        b._on_thumb("m1", solid(120, "#202020"), b._pixmaps.want("m1", hero))
+        solid(32, "#e02020").save(str(hero), "JPG")
+        st = hero.stat()
+        os.utime(hero, ns=(st.st_atime_ns, st.st_mtime_ns + 5 * 10**9))
+        b.set_cells(cells, {"m1": hero}, {})
+        b._on_thumb("m1", solid(80, "#e02020"), b._pixmaps.want("m1", hero))
+        assert b._pixmaps.get("m1").width() == 80
+    finally:
+        b.close()

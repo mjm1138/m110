@@ -635,6 +635,83 @@ so the fix is `wait()`-before-delete, not a test).
 
 ---
 
+## Imported work shows in the grid; Import finished work refreshes only its target; stack headers cached *(2026-12-10, `feature/import-refresh`)*
+
+**Why.** After Import finished work the grid took several seconds to show the new
+image. Profiled on an APFS clone of the live store (`cp -cRp`, settings isolated
+under a scratch `HOME` with every backup destination blanked — see the trap below):
+the grid itself rebuilds in ~0.4 s and decodes one tile. The wait was the **full
+Sync** the import fired through `CatalogPage.dirty`: scan all 58k lights (1.8 s,
+no lights changed), derive (1.8 s, ~1 s of it `read_latest_stack_metadata`
+re-opening every stack header — REPORT P3), render every object (new file's
+thumbnail ~1.3 s for a 272 MB PNG), then the worker's sandbox upkeep
+(`prepare_missing`, `reconcile_rejected`, `rematch_calibration`, ~0.8 s).
+
+**What.**
+- `build_derived.StackHeaderCache` → `derived/stack_headers.json`: per FITS in a
+  target's root/`stacks/`/`working_files/`, the cards the stack choice reads
+  (count from STACKCNT/NCOMBINE/WZNSUBS, LIVETIME, DATE, WZFPRNT, OBJECT, EXPTIME),
+  keyed `Images/`-relative path + (size, mtime_ns, inode) like
+  `calibration_headers.json`; version-stamped; a failed read is never kept
+  (unreadable ≠ absent); saved once per *whole* `build_processing` pass, dropping
+  entries the pass didn't ask about. "Not a stack" is cached too (it's a header
+  fact). The WZFPRNT mtime fallback still comes from the live stat, not the cache.
+  `test_sync_perf`'s budget: `fits.open` 2 → 0.
+- `refresh.refresh_after_import(target, slugs=)`: compute + write derived from
+  the sessions on disk, then `render_images(slugs=<target's slugs + the dialog's
+  slug>)`. No scan, no captured-object promotion, no sandbox upkeep — an import of
+  finished work changes none of their inputs; the next focus Sync covers anything
+  else. Derive stays whole (processing status / ready-to-import read sandboxes).
+- `render_images(slugs=…)` now **merges** into `images.json` (it used to write a
+  manifest of only those slugs — nothing called it that way, but it would have
+  blanked every other gallery). A targeted slug that lost its images drops out; an
+  unreadable manifest falls back to a full render rather than merging into `{}`.
+  Still no orphan prune on a targeted render.
+- Shell: `CatalogPage.finished_imported(target, slug)` replaces `dirty` for the
+  import; `MainWindow._refresh_after_import` starts `RefreshWorker(import_target=…)`
+  through the shared `_start_refresh_worker` (so quit's cancel/wait covers it). An
+  import that lands while a Sync is running is **queued** and run after it
+  (`_queued_imports`), not dropped — the running Sync may predate the copy.
+
+- **The imported image never reached the grid — two pre-existing UI causes**
+  (the user's report: three imported objects absent from the grid after minutes,
+  page switches included). The engine was right throughout: on the live store
+  every recent import's hero `.src` names the imported file and `images.json`
+  lists it (checked read-only).
+  1. `CatalogPage.reload()` rebuilt its views only when the Library or totals
+     changed; a finished-work import changes neither (totals come from sessions),
+     so every Sync took the cheap branch — inspector only — and no tile re-requested
+     its hero (an object's *first* hero was never requested at all). `reload()` now
+     also compares `_hero_signature()` ({slug: hero JPG mtime_ns}, one stat per
+     captured object — "did our own render change", not provenance).
+  2. `TileModel._on_thumb` (and `CatalogBoard._on_thumb`) kept the existing pixmap
+     whenever it was wider than the incoming one — meant for a small decode racing
+     a sharp one, but blind to the *source* changing. The old hero had been decoded
+     at 195 px with the inspector closed; with it open the tiles want 169 px, so the
+     new hero was refused on every rebuild, permanently (the model carries pixmaps
+     across `set_items`). Reproduced end-to-end on the clone (tile pixmap
+     unchanged after the refresh). Fix: `widgets.ThumbnailSlots` — a pixmap is held
+     with the `source_stamp` (mtime_ns, size) it was requested at; "keep the
+     sharper" applies only within one stamp, a new stamp always wins, a decode of a
+     superseded stamp is dropped, and an item that lost its hero drops its pixmap.
+     Shared by the grid model and the catalog board. `RowThumbnails` (list rows)
+     has no such guard; it only needed cause 1's rebuild.
+
+**Measured** (clone, same process, min of 3, each after copying a fresh 272 MB
+PNG into `finished/`): full Sync 2.67 s (3.6 s before the cache) + ~0.8 s upkeep
+vs targeted 1.81 s. What's left is derive's stat of every light for a display date
+(P5) and `has_unimported_output`'s byte-compares (P2), plus the new file's decode.
+
+**Trap found while profiling.** A shown `MainWindow` runs `_after_refresh` →
+`_maybe_auto_backup`; with a copy of the real `settings.json` that started a
+snapshot of the *clone* onto the real backup drive (cancelled on close, nothing
+left behind). Blank every slot's destination in copied settings. Also: Python
+3.14's cProfile records every thread, so a background worker pollutes a
+main-thread profile; and a clone has new inodes, so the first `rematch_calibration`
+on it took 52 s (every stat-keyed cache misses) — 0.6 s after.
+
+---
+
 ## `release.py` watches the run it started *(2026-12-08, `claude/project-thread-1c08wy`, #245)*
 
 `smoke` slept 12 s after `gh workflow run` and took the newest non-completed

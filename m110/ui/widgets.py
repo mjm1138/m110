@@ -1,6 +1,7 @@
 """Shared UI helpers used across the Library pages."""
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from PySide6.QtCore import (
@@ -942,6 +943,67 @@ class _ThumbLoadTask(QRunnable):
         scaled = crop.scaled(self._size, self._size,
                               Qt.KeepAspectRatio, Qt.SmoothTransformation)
         self._signals.done.emit(self._path, self._size, self._crop, scaled)
+
+
+def source_stamp(path) -> tuple | None:
+    """Which version of an image file a decode was asked for: (mtime_ns, size), or
+    None when it can't be stat'ed. Identity only — "is this still the file we
+    decoded" — never a statement about when the picture was made."""
+    try:
+        st = os.stat(path)
+    except (OSError, TypeError):
+        return None
+    return (st.st_mtime_ns, st.st_size)
+
+
+class ThumbnailSlots:
+    """The decoded thumbnail shown for each key, and which version of its source
+    file (`source_stamp`) it came from.
+
+    Views decode a hero again as their cells grow, and a smaller decode can land
+    after a larger one; keeping the larger one is right only while both are the
+    *same picture*. When the source changes (an Import finished work picks a new
+    hero) the new decode must win even if it is smaller — the old rule kept the
+    previous, sharper hero for as long as the tiles stayed narrower than when it
+    was first decoded, which after opening the inspector was for good. A decode of
+    a version that has since been re-requested is dropped instead."""
+
+    def __init__(self):
+        self._pixmaps: dict[str, QPixmap] = {}
+        self._held: dict[str, tuple | None] = {}     # key -> stamp of the pixmap shown
+        self._wanted: dict[str, tuple | None] = {}   # key -> stamp last requested
+
+    def get(self, key: str) -> QPixmap | None:
+        return self._pixmaps.get(key)
+
+    def want(self, key: str, path) -> tuple | None:
+        """Record that `key` is being decoded from `path` as it is now; pass the
+        returned stamp to `offer` with the decode."""
+        stamp = source_stamp(path)
+        self._wanted[key] = stamp
+        return stamp
+
+    def offer(self, key: str, pm, stamp: tuple | None = None) -> bool:
+        """Show `pm` for `key` unless it is stale; True when it was taken."""
+        if pm is None or pm.isNull():
+            return False
+        if key in self._wanted and self._wanted[key] != stamp:
+            return False      # decoded from a version that has since been replaced
+        old = self._pixmaps.get(key)
+        if (old is not None and not old.isNull() and self._held.get(key) == stamp
+                and old.width() > pm.width()):
+            return False      # the same picture, already decoded sharper
+        self._pixmaps[key] = pm
+        self._held[key] = stamp
+        return True
+
+    def retain(self, keys) -> None:
+        """Forget every key not in `keys` (a rebuild keeps the rest to avoid a flash
+        of empty cells while they decode again)."""
+        keys = set(keys)
+        for d in (self._pixmaps, self._held, self._wanted):
+            for k in [k for k in d if k not in keys]:
+                del d[k]
 
 
 class ThumbnailLoader(QObject):

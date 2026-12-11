@@ -813,7 +813,8 @@ Legend: `[ ]` open · `[~]` partially done
   After `feature/sync-perf`, an unchanged sync still byte-compares imported
   leftovers in `working_files/`
   against their copies (P2, ≈ 0.9 GB per sync on the live store; slow from a NAS),
-  opens every stack header (P3), hashes every library master (P4), stats every
+  ~~opens every stack header (P3)~~ *(fixed 2026-12-10, `feature/import-refresh`:
+  `derived/stack_headers.json`, budget lowered to 0)*, hashes every library master (P4), stats every
   sampled sub and light (P5), and lists every target's lights to find its device
   (P6). The recommended fix is one stat-keyed file-facts index with per-target dirty
   tracking in `derived/`, after 1.0-rc. `tests/test_sync_perf.py`'s read budget

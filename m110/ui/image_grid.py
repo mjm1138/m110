@@ -27,7 +27,7 @@ from PySide6.QtWidgets import QListView, QStyle, QStyledItemDelegate
 from m110.ui import theme
 from m110.ui.theme.fonts import serif_font
 from m110.ui.theme.tokens import FONT_SIZE, RADIUS, SPACE
-from m110.ui.widgets import ThumbnailLoader, status_label
+from m110.ui.widgets import ThumbnailLoader, ThumbnailSlots, status_label
 
 # Tile (zoom) size bounds, shared by every consumer of this grid. The slider sets
 # the *target* side; `JustifiedGridView` stretches it to fill each row.
@@ -68,13 +68,14 @@ class TileModel(QAbstractListModel):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._items: list[TileItem] = []
-        self._pixmaps: dict[str, QPixmap] = {}   # key -> decoded thumbnail
+        self._thumbs = ThumbnailSlots()          # key -> decoded thumbnail + its version
 
     def set_items(self, items: list[TileItem]):
         self.beginResetModel()
         self._items = list(items)
-        keys = {it.key for it in self._items}
-        self._pixmaps = {k: v for k, v in self._pixmaps.items() if k in keys}
+        # An item that no longer has a thumbnail (its hero went away) loses the
+        # one it showed; the rest keep theirs until the re-request lands.
+        self._thumbs.retain(it.key for it in self._items if it.thumb_path is not None)
         self.endResetModel()
 
     def items(self) -> list[TileItem]:
@@ -96,7 +97,7 @@ class TileModel(QAbstractListModel):
         if role == Qt.ItemDataRole.DisplayRole:
             return it.title
         if role == Qt.ItemDataRole.DecorationRole:
-            return self._pixmaps.get(it.key)
+            return self._thumbs.get(it.key)
         if role == Qt.ItemDataRole.ToolTipRole:
             # The caption carries the title and status only; the rest is on hover
             # (and the whole title, when the tile had to elide it).
@@ -124,21 +125,19 @@ class TileModel(QAbstractListModel):
         for it in self._items:
             if it.thumb_path is None:
                 continue
+            stamp = self._thumbs.want(it.key, it.thumb_path)
             loader.request(it.thumb_path, size,
-                           lambda pm, key=it.key: self._on_thumb(key, pm),
+                           lambda pm, key=it.key, st=stamp: self._on_thumb(key, pm, st),
                            crop="square")
 
-    def _on_thumb(self, key: str, pm):
-        if pm is None:
-            return
+    def _on_thumb(self, key: str, pm, stamp: tuple | None = None):
         idx = self.index_of(key)
         if not idx.isValid():
             return   # a stale callback landed after set_items() dropped this key
-        old = self._pixmaps.get(key)
-        if old is not None and not old.isNull() and old.width() > pm.width():
-            return   # a smaller decode finished after a sharper one — keep the sharp one
-        self._pixmaps[key] = pm
-        self.dataChanged.emit(idx, idx, [Qt.ItemDataRole.DecorationRole])
+        # A smaller decode of the same picture never replaces a sharper one; a
+        # decode of a *new* picture (a re-rendered hero) always does.
+        if self._thumbs.offer(key, pm, stamp):
+            self.dataChanged.emit(idx, idx, [Qt.ItemDataRole.DecorationRole])
 
 
 class TileDelegate(QStyledItemDelegate):
