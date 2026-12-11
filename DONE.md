@@ -663,6 +663,10 @@ every listed note exists.
 - **The week in the key** gives unchanged code a full run each ISO week, so drift in
   unpinned dependencies (the `mcp` 2.0 break, Dependabot #115) still surfaces.
 - No CHANGELOG entry: nothing a user sees changes.
+- **The guard reads strings with `ast`, not `tokenize`.** 3.11 tokenizes an
+  f-string as one STRING (so it flagged a GitHub URL ending `/DONE.md`); 3.12+
+  splits it into FSTRING_* tokens, which the tokenizer version never saw. `ast`
+  is the same on every version; URLs are exempt (not a file read).
 
 ---
 
