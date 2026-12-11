@@ -110,6 +110,49 @@ def test_drain_thumbnail_pool_waits_for_inflight_decode(tmp_path, qapp):
     assert results and results[0] is not None and not results[0].isNull()
 
 
+def test_thumbnail_loader_drops_callbacks_for_deleted_qt_objects(tmp_path, qapp, qtbot):
+    """A decode that lands after the Qt object its callback touches was destroyed
+    is dropped by the loader, for every caller shape: a bound method, a lambda
+    closing over `self`, and a lambda holding a table item as a default arg (the
+    Devices dark-library rows)."""
+    pytest.importorskip("PIL")
+    import shiboken6
+    from PIL import Image
+    from PySide6.QtCore import QCoreApplication
+    from m110.ui.widgets import ThumbnailLoader, drain_thumbnail_pool, _qt_owners
+
+    img_path = tmp_path / "late.jpg"
+    Image.new("RGB", (90, 60), (9, 8, 7)).save(img_path)
+
+    class Receiver(QWidget):
+        def __init__(self):
+            super().__init__()
+            self.got = []
+
+        def take(self, pm):
+            self.got.append(pm)
+
+    dead, live = Receiver(), Receiver()
+    item = QTableWidgetItem("dark")
+    hits = []
+    assert _qt_owners(dead.take) == (dead,)
+    assert item in _qt_owners(lambda pm, it=item: hits.append(it))
+
+    loader = ThumbnailLoader()
+    loader.request(img_path, 31, dead.take)
+    loader.request(img_path, 31, lambda pm: dead.take(pm))
+    loader.request(img_path, 31, lambda pm, it=item: hits.append((it.text(), pm)))
+    loader.request(img_path, 31, live.take)
+    shiboken6.delete(dead)
+    shiboken6.delete(item)
+    with qtbot.captureExceptions() as raised:
+        drain_thumbnail_pool(10000)
+        QCoreApplication.processEvents()
+    assert not raised, raised
+    assert hits == []
+    assert len(live.got) == 1 and live.got[0] is not None
+
+
 def test_thumbnail_loader_missing_file_calls_back_none(tmp_path, qapp):
     from m110.ui.widgets import ThumbnailLoader
 

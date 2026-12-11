@@ -443,6 +443,10 @@ On **cocoa**, against the test corpus (§0.3: Messier 11/110, Caldwell, and a
       deep"; *Integration Time and Sessions* shows a small bar before each status.
 - [ ] On a **fresh, empty store** the welcome card is followed by an all-empty
       board for Messier.
+- [ ] Relaunch, and as soon as the board starts filling in its pictures, run
+      **Library › Refresh** (⌘R) → the board rebuilds with its
+      pictures and no crash report appears (a late thumbnail used to reach the
+      replaced board).
 
 #### 1.0 exit — Night vision + audit (UI Phase 8f)  ⚙ *(filter pixels, mode + toggle round trip, native scheme, View ↔ Settings sync, repaint on flip and under a modal, map tooltip/stars, planner series, banners, P1 audit, night palette/sheet red-only — `test_ui_night_vision.py`, `test_ui_exit_audit.py`, `test_theme_contrast.py`)*
 On **cocoa**, against the test corpus (§0.3). Best in a dark room.

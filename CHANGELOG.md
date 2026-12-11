@@ -52,6 +52,12 @@ changes a **user** would notice, per release.
   F9. ([#244](https://github.com/mjm1138/m110/issues/244))
 
 ### Fixed
+- **M110 could crash after a Sync while the Overview was loading pictures.** The
+  Overview rebuilds its catalog board when a Sync finishes. If a cell's picture was
+  still loading at that moment, it arrived for a board that no longer existed, and
+  M110 showed the crash report ("Internal C++ object (CatalogBoard) already
+  deleted"). A picture that arrives for a board, grid or table that has since been
+  replaced is now ignored, on every page that loads thumbnails.
 - **"In stack" no longer overcounts a blended image.** When you combine stacks
   with Siril's RGB composition (an Ha blend, say), Siril adds up the frame count
   and integration time of every layer, so the same frames get counted once per
