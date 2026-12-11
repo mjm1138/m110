@@ -349,3 +349,32 @@ def test_a_selected_status_chip_takes_the_selection_text_colour(qapp):
     opt.state &= ~QStyle.StateFlag.State_Active
     assert widgets.chip_color("in_progress", opt) == \
         opt.palette.color(QPalette.ColorGroup.Inactive, QPalette.ColorRole.HighlightedText)
+
+
+def test_processing_in_stack_cell_marks_a_composites_lower_bound(tmp_path, monkeypatch, qapp):
+    """A composite whose only recorded layer is its SUBEXPS base shows "≥" and says
+    why on hover; no rejection% is shown for it."""
+    import json
+    seed_root(tmp_path, monkeypatch)
+    config.DERIVED_DIR.mkdir(parents=True, exist_ok=True)
+    (config.DERIVED_DIR / "processing.json").write_text(json.dumps({
+        "counts": {"out_of_date": 1}, "queue": [{
+            "folder": "M81 M82", "status": "out_of_date", "integration_min": 1815.7,
+            "integration_hms": "30:16", "frames": 5015, "new_lights_since_stack": 216,
+            "slugs": [], "stack_meta": {
+                "stack_file": "HaBlend.fit", "stack_frames": 1798,
+                "stack_integration_min": 646.2, "stack_integration_hms": "10:46",
+                "stack_count_basis": "subexps", "stack_count_lower_bound": True,
+                "frames_at_stack": 4799}}]}), encoding="utf-8")
+
+    from m110.ui.pages.processing import ProcessingPage
+    page = ProcessingPage()
+    try:
+        tbl = next(page._lay.itemAt(i).widget() for i in range(page._lay.count())
+                   if hasattr(page._lay.itemAt(i).widget(), "rowCount"))
+        assert tbl.item(0, 2).text() == "≥ 10:46 (1798 fr)"
+        assert "lower bound" in tbl.item(0, 2).toolTip()
+        assert tbl.item(0, 3).text() == "—"
+    finally:
+        page.deleteLater()
+        qapp.processEvents()

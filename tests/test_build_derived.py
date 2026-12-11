@@ -699,3 +699,181 @@ def test_a_stackingwizard_stack_is_read_and_dated_by_its_mtime(tmp_path, monkeyp
     assert sm["stack_frames"] == 352
     assert f["new_lights_since_stack"] == 0
     assert f["status"] == "up_to_date"
+
+
+# ── composites: Siril's RGB composition sums its layers' STACKCNT/LIVETIME ────
+
+def _fits(path, *, cnt, live, date, exp=20.0, history=(), subexps=None):
+    """A stack file with exactly the cards given (a composite's are summed)."""
+    from astropy.io import fits
+    import numpy as np
+    path.parent.mkdir(parents=True, exist_ok=True)
+    hdu = fits.PrimaryHDU(np.zeros((2, 2), dtype="uint16"))
+    hdu.header["STACKCNT"] = cnt
+    hdu.header["LIVETIME"] = live
+    hdu.header["EXPTIME"] = exp
+    hdu.header["DATE"] = date
+    if subexps:
+        hdu.header["SUBEXPS"] = subexps
+    for h in history:
+        hdu.header.add_history(h)
+    hdu.writeto(path, overwrite=True)
+
+
+def _pair_sessions(target="M81 M82"):
+    # 4583 frames captured before the composites below, 216 after.
+    return [{"object_dir": target, "slugs": ["m81", "m82"], "frames": 4583,
+             "integration_min": 1600.0, "date": "2026-05-01",
+             "filter": "IRCUT", "exposure_s": 20},
+            {"object_dir": target, "slugs": ["m81", "m82"], "frames": 216,
+             "integration_min": 72.0, "date": "2026-11-18",
+             "filter": "LP", "exposure_s": 20}]
+
+
+def _proc(tmp_path, monkeypatch, sessions=None):
+    monkeypatch.setattr(config, "IMAGES_DIR", tmp_path / "Images")
+    monkeypatch.setattr(config, "DERIVED_DIR", tmp_path / "derived")
+    sessions = _pair_sessions() if sessions is None else sessions
+    totals = build_derived.build_totals({}, sessions)
+    return build_derived.build_processing(totals, None, {}, sessions)["folders"]
+
+
+def test_a_composite_is_counted_from_the_layer_stacks_it_was_built_from(
+        tmp_path, monkeypatch):
+    """The live July `M81-M82_finished.fit`: 3×3256 broadband + 2×680 LP layers
+    composed, so the header claims 11128 frames / 241980 s — more than were ever
+    captured. Its layer stacks are still in the sandbox archives; the one
+    combination hitting both totals is the composition, and its distinct frames
+    are the integration."""
+    tgt = tmp_path / "Images" / "M81 M82"
+    (tgt / "lights").mkdir(parents=True)
+    _fits(tgt / "siril/IRCUT/archive/1/bb_3256x20sec_og.fit", cnt=3256, live=71320.0,
+          date="2026-07-23T16:49:00")
+    _fits(tgt / "siril/LP/archive/1/lp_680x20sec_og.fit", cnt=680, live=14010.0,
+          date="2026-07-23T05:17:00")
+    _fits(tgt / "siril/IRCUT/process/r_pp_light_0001.fit", cnt=9999, live=1.0,
+          date="2026-07-01T00:00:00")          # scratch: never walked
+    _fits(tgt / "stacks/M81-M82_finished.fit", cnt=11128, live=241980.0,
+          date="2026-07-23T22:30:00")          # no HISTORY: only "impossible" says so
+
+    f = _proc(tmp_path, monkeypatch)["M81 M82"]
+    sm = f["stack_meta"]
+    assert sm["stack_file"] == "M81-M82_finished.fit"
+    assert (sm["stack_frames"], sm["stack_integration_hms"]) == (3936, "23:42")
+    assert sm["stack_count_basis"] == "layers"
+    assert sm["stack_layers"] == ["siril/IRCUT/archive/1/bb_3256x20sec_og.fit",
+                                  "siril/LP/archive/1/lp_680x20sec_og.fit"]
+    assert sm["stack_rejection_pct"] == round((1 - 3936 / 4583) * 100)
+    assert f["new_lights_since_stack"] == 216      # dated by the composite itself
+
+
+def test_a_composition_history_is_resolved_even_when_its_sum_looks_possible(
+        tmp_path, monkeypatch):
+    """R+G+B of a 1000-frame stack claims 3000 — under the 4583 captured, so only
+    the HISTORY line gives it away."""
+    tgt = tmp_path / "Images" / "M81 M82"
+    (tgt / "lights").mkdir(parents=True)
+    _fits(tgt / "stacks/base_1000x20sec.fit", cnt=1000, live=20000.0,
+          date="2026-06-01T00:00:00")
+    _fits(tgt / "stacks/rgb.fit", cnt=3000, live=60000.0, date="2026-06-02T00:00:00",
+          history=["RGB composition", "Crop"])
+    sm = _proc(tmp_path, monkeypatch)["M81 M82"]["stack_meta"]
+    assert (sm["stack_file"], sm["stack_frames"]) == ("rgb.fit", 1000)
+    assert sm["stack_count_basis"] == "layers"
+
+
+def test_a_composite_without_its_layers_reports_its_subexps_base_as_a_lower_bound(
+        tmp_path, monkeypatch):
+    """The live November HaBlend: 6× its base header, negative EXPTIME, and the
+    base's layer stacks aren't on disk. SUBEXPS records that base (1798 fr,
+    10:46); the Ha layer's frames went unrecorded, so it's a lower bound — with
+    no rejection% (the denominator holds frames the count can't)."""
+    tgt = tmp_path / "Images" / "M81 M82"
+    (tgt / "lights").mkdir(parents=True)
+    _fits(tgt / "stacks/HaBlend_final.fit", cnt=10788, live=232620.0, exp=-263.06,
+          date="2026-11-13T18:23:43", history=["RGB composition"],
+          subexps="1517x20+281x30")
+    sm = _proc(tmp_path, monkeypatch)["M81 M82"]["stack_meta"]
+    assert (sm["stack_frames"], sm["stack_integration_hms"]) == (1798, "10:46")
+    assert sm["stack_count_basis"] == "subexps"
+    assert sm["stack_count_lower_bound"] is True
+    assert "stack_rejection_pct" not in sm
+    assert sm["frames_at_stack"] == 4583
+
+
+def test_an_unexplained_composite_falls_back_to_the_next_stack(tmp_path, monkeypatch):
+    """Last resort: nothing explains the sum, so its counts are unknown and the
+    newest stack whose counts hold stands in."""
+    tgt = tmp_path / "Images" / "M81 M82"
+    (tgt / "lights").mkdir(parents=True)
+    _fits(tgt / "stacks/older_1983.fit", cnt=1983, live=43930.0,
+          date="2026-06-04T15:23:00")
+    _fits(tgt / "stacks/blend.fit", cnt=7777, live=155555.0, exp=-1.0,
+          date="2026-11-13T00:00:00", history=["RGB composition"])
+    sm = _proc(tmp_path, monkeypatch)["M81 M82"]["stack_meta"]
+    assert (sm["stack_file"], sm["stack_frames"]) == ("older_1983.fit", 1983)
+    assert sm["stack_count_basis"] == "header"
+
+
+def test_an_impossible_count_with_no_composite_signal_is_kept_as_read(
+        tmp_path, monkeypatch):
+    """A stack may include frames filed under another target, so a count above
+    this target's capture history alone, unexplained, isn't proof of a sum."""
+    tgt = tmp_path / "Images" / "M81 M82"
+    (tgt / "lights").mkdir(parents=True)
+    _fits(tgt / "stacks/cross_target.fit", cnt=5000, live=100000.0,
+          date="2026-06-04T00:00:00")
+    sm = _proc(tmp_path, monkeypatch)["M81 M82"]["stack_meta"]
+    assert sm["stack_frames"] == 5000
+    assert sm["stack_count_basis"] == "header"
+
+
+def test_a_layer_made_after_the_composite_is_not_one_of_its_layers(
+        tmp_path, monkeypatch):
+    tgt = tmp_path / "Images" / "M81 M82"
+    (tgt / "lights").mkdir(parents=True)
+    _fits(tgt / "stacks/later_1000.fit", cnt=1000, live=20000.0,
+          date="2026-08-01T00:00:00")
+    _fits(tgt / "stacks/rgb.fit", cnt=3000, live=60000.0, date="2026-06-02T00:00:00",
+          history=["RGB composition"])
+    sm = _proc(tmp_path, monkeypatch)["M81 M82"]["stack_meta"]
+    # The composite is unexplained (its only candidate layer postdates it), so
+    # the next stack — the later one — stands in.
+    assert (sm["stack_file"], sm["stack_frames"]) == ("later_1000.fit", 1000)
+
+
+def test_decompose_counts_claims_nothing_when_two_layer_sets_both_fit():
+    from m110.build_derived import decompose_counts
+    # 2×a, 4×b and a+2×b all make (200, 4000), with different distinct totals.
+    assert decompose_counts(200, 4000.0, [(100, 2000.0, "a"), (50, 1000.0, "b")]) is None
+    # A unique fit: 3×a + 2×c.
+    layers = [(100, 2000.0, "a"), (150, 9.0, "c"), (300, 1.0, "d")]
+    assert sorted(decompose_counts(600, 6018.0, layers)) == [(100, 2000.0, "a"), (150, 9.0, "c")]
+    layers.append((200, 4000.0, "b"))
+    # A stack with the composite's own totals, taken once, is a copy of it, not a
+    # layer: here only 2×a remains.
+    assert decompose_counts(200, 4000.0, layers) == [(100, 2000.0, "a")]
+
+
+@pytest.mark.parametrize("card, want", [
+    ("1517x20+281x30", (1798, 38770.0)),
+    ("10x20s", (10, 200.0)),
+    ("5×30", (5, 150.0)),
+    ("", None), (None, None), ("abc", None), ("10x20+junk", None),
+])
+def test_parse_subexps(card, want):
+    assert build_derived.parse_subexps(card) == want
+
+
+def test_stack_integration_label_and_note():
+    from m110 import derived
+    assert derived.stack_integration_label(None) == "—"
+    plain = {"stack_integration_hms": "12:12", "stack_frames": 1983}
+    assert derived.stack_integration_label(plain) == "12:12 (1983 fr)"
+    assert derived.stack_count_note(plain) == ""
+    low = {**plain, "stack_frames": 1798, "stack_integration_hms": "10:46",
+           "stack_count_basis": "subexps", "stack_count_lower_bound": True}
+    assert derived.stack_integration_label(low) == "≥ 10:46 (1798 fr)"
+    assert "lower bound" in derived.stack_count_note(low)
+    lay = {**plain, "stack_count_basis": "layers", "stack_layers": ["a.fit", "b.fit"]}
+    assert derived.stack_count_note(lay).endswith("a.fit, b.fit")

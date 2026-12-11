@@ -114,6 +114,7 @@ def test_harness_script_points_at_the_generator():
     "derived.load_devices",
     "stackhammer.write_preset", "stackhammer.read_preset", "stackhammer.preset_path",
     "stackhammer.PRESET_NAME",
+    "build_derived.read_latest_stack_metadata", "build_derived._split_session",
 ])
 def test_engine_api_the_generator_depends_on(call):
     import importlib

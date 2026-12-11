@@ -185,7 +185,7 @@ def _gallery_meta(slug: str, im: dict) -> dict[str, str]:
         if slug in f.get("slugs", []) and f.get("latest_processed") == im.get("name"):
             sm = f.get("stack_meta")
             if sm:
-                meta["Integration"] = f"{sm['stack_integration_hms']} ({sm['stack_frames']} fr)"
+                meta["Integration"] = derived.stack_integration_label(sm)
             break
     filters = derived.totals_by_slug().get(slug, {}).get("filters", [])
     if len(filters) == 1:
@@ -759,7 +759,7 @@ class DetailPane(QScrollArea):
                 f.get("folder", ""),
                 status_label(f.get("status"), True),
                 f"{f.get('integration_hms', '')} ({f.get('frames', 0)} fr)",
-                f"{sm['stack_integration_hms']} ({sm['stack_frames']} fr)" if sm else "—",
+                derived.stack_integration_label(sm),
                 f"+{nl}" if nl else "—",
                 f"{latest} · {f.get('latest_processed_at', '')}" if latest else "—",
             ])
