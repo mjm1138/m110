@@ -27,6 +27,17 @@ Legend: `[ ]` open · `[~]` partially done
 
 ## Processing & curation UX  *(→ ROADMAP item 7)*
 
+- [x] **"In stack" overcounted Siril composites** (done 2026-12-10,
+  `feature/composite-stack-counts`). The live `M81 M82` row read *In stack* 64:37
+  (10788 fr) against 30:16 raw: its newest stack, an RGB-composition Ha blend, sums
+  every layer's `STACKCNT`/`LIVETIME` (exactly 6× its own `SUBEXPS` base, `EXPTIME`
+  −263), and July's `M81-M82_finished.fit` claimed 11128 = 3×3256 + 2×680.
+  `build_derived` now resolves a composite from its layer stacks, else its `SUBEXPS`
+  base as a lower bound, else the next stack. Tests: `test_build_derived.py`
+  composites, `test_ui_library.py::test_processing_in_stack_cell_marks_a_composites_lower_bound`.
+  Not covered: a PixelMath sum that stays below the captured total carries no
+  header signal and is still read as-is.
+
 - [x] **Stackhammer planning crashed on a filter split into several job folders**
   ([#235](https://github.com/mjm1138/m110/issues/235), 1.0 blocker; done 2026-12-04).
   `siril.job_group()` returns `list[Path]` and `stackhammer.build_plan()` joined it

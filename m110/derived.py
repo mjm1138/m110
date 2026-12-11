@@ -43,6 +43,31 @@ def load_processing() -> dict:
     return _load("processing.json") or {}
 
 
+def stack_integration_label(sm: dict | None) -> str:
+    """A processing row's ``stack_meta`` as the "In stack" cell: ``"12:12 (1983
+    fr)"``, ``"≥ 10:46 (1798 fr)"`` when only a composite's recorded base is known,
+    ``"—"`` with no stack."""
+    if not sm:
+        return "—"
+    pre = "≥ " if sm.get("stack_count_lower_bound") else ""
+    return f"{pre}{sm.get('stack_integration_hms', '')} ({sm.get('stack_frames', 0)} fr)"
+
+
+def stack_count_note(sm: dict | None) -> str:
+    """Why a composite's "In stack" isn't its header's count ('' for a plain
+    stack) — the cell's tooltip."""
+    basis = (sm or {}).get("stack_count_basis")
+    if basis == "layers":
+        return ("A composite: its header adds up every layer, so the count comes "
+                "from the stacks it was built from — "
+                + ", ".join(sm.get("stack_layers") or ()))
+    if basis == "subexps":
+        return ("A composite: its header adds up every layer, and only one layer's "
+                "frames are recorded (SUBEXPS). The other layers' frames are unknown, "
+                "so this is a lower bound.")
+    return ""
+
+
 def load_goals() -> list:
     """Per active-goal progress [{id,name,total,captured,deep,percent}]; [] if absent."""
     return _load("goals.json") or []

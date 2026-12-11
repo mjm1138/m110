@@ -393,7 +393,7 @@ def _covers_partial_target(obj_header, target: set[str],
 #: delete, rebuilt by reading the headers again. Bump `STACK_CARDS_VERSION` when
 #: `_read_stack_cards` records anything new or differently.
 _STACK_CACHE_NAME = "stack_headers.json"
-STACK_CARDS_VERSION = 1
+STACK_CARDS_VERSION = 2              # 2: + composed, subexps (composite counts)
 
 
 def _stack_cache_version() -> str:
@@ -427,6 +427,11 @@ def _read_stack_cards(f: Path) -> dict | None:
                 "wzfprnt": bool(hdr.get("WZFPRNT")),
                 "object": _card(hdr.get("OBJECT")),
                 "exptime": _card(hdr.get("EXPTIME", 0)),
+                # Siril's composition sums its layers' STACKCNT/LIVETIME (see
+                # `_summed_signal`); the HISTORY line is how a composite says so.
+                "composed": any(_COMPOSITION_RE.search(str(h))
+                                for h in (hdr["HISTORY"] if "HISTORY" in hdr else ())),
+                "subexps": _card(hdr.get("SUBEXPS")),
             }
     except Exception:
         return None
@@ -495,10 +500,191 @@ class StackHeaderCache:
             pass                                  # a cache; the values in hand stand
 
 
+# ── composites: a summed STACKCNT/LIVETIME, and the frames really behind it ──
+#
+# Siril's RGB composition adds up the STACKCNT and LIVETIME of every layer it
+# combines. Layers split from one stack (R, G, B) each carry that stack's full
+# count, so the same frames are counted once per channel: the live `M81 M82`
+# blend of a 3256-frame broadband stack (×3) and a 680-frame LP stack (×2) claims
+# 11128 frames — more than were ever captured — and a later blend claims exactly
+# 6× its own base stack, with a negative EXPTIME. Its finished derivatives
+# inherit the summed cards.
+#
+# The real count is recovered from headers alone, in order:
+#   1. **layers** — the composite's (count, LIVETIME) is matched against the
+#      target's other stacks (sandboxes and archives included): one combination
+#      of layer stacks × multiplicities that hits *both* totals exactly, and only
+#      one, is the composition; its distinct stacks' sum is the integration.
+#   2. **SUBEXPS** — a card some stackers write ("1517x20+281x30"), carried into
+#      the composite from a layer: when the totals are an exact multiple of it,
+#      it is the recorded base, reported as a lower bound (another layer's frames
+#      went unrecorded).
+#   3. otherwise the composite's counts are unknown, and the next stack whose
+#      counts hold is used — last resort, because it understates what was
+#      integrated (and so overstates "+ new").
+# A count that is merely *larger than the frames captured by its DATE* (no
+# composition signal) is tried the same way but kept as read when nothing
+# explains it: a stack can legitimately include frames filed under another target.
+
+_COMPOSITION_RE = re.compile(r"\bL?RGB composition\b", re.IGNORECASE)
+_SUBEXPS_PART_RE = re.compile(r"^\s*(\d+)\s*[x×]\s*(\d+(?:\.\d+)?)\s*s?\s*$",
+                              re.IGNORECASE)
+
+#: Walk prune for the layer search: the subs and the tool scratch are the bulk of
+#: a target folder and never hold a layer stack (see `roundtrip._walk_files`).
+_LAYER_SKIP_DIRS = frozenset({"lights", "rejected", "darks", "flats", "biases",
+                              "device-stacks", "previews"}) | frozenset().union(
+                                  *config.SANDBOX_SCRATCH.values(),
+                                  *config.SANDBOX_LINKED_INPUTS.values())
+_MAX_LAYER_STACKS = 3      # distinct stacks in one composition (LRGB from ≤3 stacks)
+_MAX_LAYER_REPEATS = 6     # times one stack enters (R+G+B, composed twice)
+
+
+def parse_subexps(value) -> tuple[int, float] | None:
+    """``"1517x20+281x30"`` → ``(1798, 38770.0)`` (frames, seconds); None when the
+    card is absent or doesn't parse."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    frames, secs = 0, 0.0
+    for part in value.split("+"):
+        m = _SUBEXPS_PART_RE.match(part)
+        if not m:
+            return None
+        n, e = int(m.group(1)), float(m.group(2))
+        frames += n
+        secs += n * e
+    return (frames, secs) if frames else None
+
+
+def _num(v) -> float | None:
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def _summed_signal(cards: dict) -> bool:
+    """The header says its counts are a sum of layers: a composition HISTORY
+    line, or the negative EXPTIME Siril leaves when it merges layer headers."""
+    exp = _num(cards.get("exptime"))
+    return bool(cards.get("composed")) or (exp is not None and exp < 0)
+
+
+def _same(a: float, b: float) -> bool:
+    return abs(a - b) <= 0.5 + 1e-9 * abs(b)
+
+
+def decompose_counts(count: int, live: float,
+                     layers: list[tuple[int, float, str]]) -> list[tuple[int, float, str]] | None:
+    """The one set of layer stacks whose counts, each taken 1–`_MAX_LAYER_REPEATS`
+    times, add up to *both* ``count`` and ``live`` — or None when no set does, or
+    when two sets with different totals both do (ambiguous: claim nothing).
+
+    ``layers`` are ``(count, livetime, name)``; identical (count, livetime) pairs
+    are one stack (a stack and its processing derivatives share the cards), the
+    first name kept. A lone stack taken once isn't a composition, so at least two
+    layer entries are required."""
+    uniq: dict[tuple[int, float], str] = {}
+    for c, l, name in layers:
+        if 0 < c <= count and 0 < l <= live + 0.5:
+            uniq.setdefault((int(c), round(float(l), 3)), name)
+    pairs = sorted(uniq.items(), key=lambda kv: -kv[0][0])
+    found: dict[tuple[int, float], list] = {}
+
+    def search(start: int, chosen: list, rem_c: int, rem_l: float, entries: int):
+        if rem_c == 0:
+            if entries >= 2 and _same(rem_l, 0.0) and chosen:
+                tot = (sum(k[0] for k, _n in chosen),
+                       round(sum(k[1] for k, _n in chosen), 3))
+                found.setdefault(tot, list(chosen))
+            return
+        if len(chosen) == _MAX_LAYER_STACKS or len(found) > 1:
+            return
+        for i in range(start, len(pairs)):
+            (c, l), name = pairs[i]
+            for m in range(1, _MAX_LAYER_REPEATS + 1):
+                if m * c > rem_c or m * l > rem_l + 0.5:
+                    break
+                search(i + 1, chosen + [((c, l), name)],
+                       rem_c - m * c, rem_l - m * l, entries + m)
+
+    search(0, [], int(count), float(live), 0)
+    if len(found) != 1:
+        return None
+    (_tot, chosen), = found.items()
+    return [(c, l, name) for (c, l), name in chosen]
+
+
+def _layer_pool(folder: Path, before: str, captured_by, cache) -> list[tuple[int, float, str]]:
+    """Every stack under the target folder whose own counts hold — not summed,
+    not more frames than were captured by its DATE, made no later than ``before``
+    — as ``(count, livetime, path relative to the folder)``. Reads through the
+    sync's header cache, so only a new file is ever opened."""
+    pool = []
+    stack = [folder]
+    while stack:
+        d = stack.pop()
+        try:
+            entries = sorted(os.scandir(d), key=lambda e: e.name)
+        except OSError:
+            continue
+        for ent in entries:
+            try:
+                if ent.is_dir(follow_symlinks=False):
+                    if ent.name not in _LAYER_SKIP_DIRS and not config.is_hidden_name(ent.name):
+                        stack.append(Path(ent.path))
+                    continue
+                if not ent.is_file() or not config.is_fits_file(ent.name):
+                    continue
+                f = Path(ent.path)
+                cards = cache.cards(f) if cache is not None else _read_stack_cards(f)
+            except OSError:
+                continue
+            if not cards or _summed_signal(cards):
+                continue
+            c, l = _num(cards.get("count")), _num(cards.get("livetime"))
+            if not (c and l):
+                continue
+            made = str(cards.get("date") or "")
+            if before and made and made > before:
+                continue                      # made after the composite: not a layer
+            if captured_by and made and c > captured_by(made):
+                continue                      # itself impossible
+            pool.append((int(c), float(l), str(f.relative_to(folder))))
+    return pool
+
+
+def _resolve_counts(s: dict, folder: Path, captured_by, cache) -> dict | None:
+    """``s``'s counts as the frames really behind them (see the section comment).
+    Returns the fields to use, or None when a summed header can't be resolved —
+    the caller then moves on to the next stack."""
+    cnt, live = s["stack_frames"], s["live_s"]
+    summed = s["summed"]
+    impossible = bool(captured_by and s["date"] and cnt > captured_by(s["date"]))
+    if not (summed or impossible):
+        return {}
+    layers = decompose_counts(cnt, live, _layer_pool(folder, s["date"], captured_by, cache))
+    if layers:
+        frames = sum(c for c, _l, _n in layers)
+        secs = sum(l for _c, l, _n in layers)
+        return {"stack_frames": frames, "live_s": secs, "stack_exposure_s": 0.0,
+                "stack_count_basis": "layers",
+                "stack_layers": sorted(n for _c, _l, n in layers)}
+    sub = parse_subexps(s.get("subexps"))
+    if sub:
+        frames, secs = sub
+        k = cnt / frames
+        if k >= 1 and k == int(k) and _same(live, secs * k):
+            return {"stack_frames": frames, "live_s": secs, "stack_exposure_s": 0.0,
+                    "stack_count_basis": "subexps", "stack_count_lower_bound": True}
+    return None if summed else {}
+
+
 def read_latest_stack_metadata(folder: Path,
                                target_slugs: list[str] | None = None,
                                catalog_slugs: set[str] | None = None,
-                               cache: StackHeaderCache | None = None) -> dict | None:
+                               cache: StackHeaderCache | None = None,
+                               captured_by=None) -> dict | None:
     """Read STACKCNT / LIVETIME / EXPTIME from the latest .fit/.fits stack file
     in `folder` (root), `folder/stacks/` (post-migration), or
     `folder/working_files/`.
@@ -540,6 +726,14 @@ def read_latest_stack_metadata(folder: Path,
 
     Headers are read through `cache` (a `StackHeaderCache`) when given — a sync
     passes one, so an unchanged stack is never re-opened.
+
+    A **composite** (Siril's RGB composition sums its layers' counts) reports the
+    frames really behind it — see `_resolve_counts`: decomposed against its layer
+    stacks, else its SUBEXPS card as a lower bound (``stack_count_lower_bound``),
+    else it is passed over for the next stack. ``captured_by(date)`` — the frames
+    captured by a DATE — flags a count no capture history could produce; without
+    it only the header's own composition signals are checked.
+    ``stack_count_basis`` says which: ``header``, ``layers`` or ``subexps``.
     """
 
     target = set(target_slugs or ())
@@ -593,10 +787,11 @@ def read_latest_stack_metadata(folder: Path,
                     "mtime": mtime,
                     "stack_file": f.name,
                     "stack_frames": int(cnt),
-                    "stack_integration_min": round(float(live) / 60, 1),
-                    "stack_integration_hms": fmt_hm(float(live) / 60),
+                    "live_s": float(live),
                     "stack_exposure_s": float(cards.get("exptime") or 0),
                     "stacked_at": made,
+                    "summed": _summed_signal(cards),
+                    "subexps": cards.get("subexps"),
                 })
             except Exception:
                 continue
@@ -612,11 +807,22 @@ def read_latest_stack_metadata(folder: Path,
     stacks.sort(key=lambda s: (s["date"], s["mtime"]), reverse=True)
     stacks.sort(key=lambda s: (s["partial"], s["dir_priority"]))
 
-    best = stacks[0]
-    return {k: best[k] for k in (
-        "stack_file", "stack_frames", "stack_integration_min",
-        "stack_integration_hms", "stack_exposure_s", "stacked_at",
-    )}
+    for s in stacks:
+        fix = _resolve_counts(s, folder, captured_by, cache)
+        if fix is None:
+            continue                  # a sum nothing explains: the next stack's counts hold
+        s = {**s, **fix}
+        out = {k: s[k] for k in ("stack_file", "stack_frames", "stack_exposure_s",
+                                 "stacked_at")}
+        out["stack_integration_min"] = round(s["live_s"] / 60, 1)
+        out["stack_integration_hms"] = fmt_hm(s["live_s"] / 60)
+        out["stack_count_basis"] = s.get("stack_count_basis", "header")
+        if s.get("stack_count_lower_bound"):
+            out["stack_count_lower_bound"] = True
+        if s.get("stack_layers"):
+            out["stack_layers"] = s["stack_layers"]
+        return out
+    return None
 
 
 # ── star-removal recommendation ──────────────────────────────────────────
@@ -841,8 +1047,14 @@ def build_processing(totals: dict, overrides: dict | None,
         # Read STACKCNT / LIVETIME / DATE from the most recent stack file's
         # FITS header (post-Siril). DATE = when the stack was made; the frames
         # captured after it are the unintegrated ones.
+        sess = sess_by_folder.get(fname) or []
+
+        def captured_by(date: str, sess=sess) -> int:
+            return sum(_split_session(x, date)[0] for x in sess)
+
         stack_meta = (read_latest_stack_metadata(folder, t.get("slugs"), cat_slugs,
-                                                 cache=stack_cache)
+                                                 cache=stack_cache,
+                                                 captured_by=captured_by if sess else None)
                       if processed else None)
         stacked_at = (stack_meta.get("stacked_at") or "") if stack_meta else ""
         stack_date = stacked_at[:10]
@@ -892,7 +1104,12 @@ def build_processing(totals: dict, overrides: dict | None,
         # against the frames available *when the stack was made* (frames_before)
         # — NOT the running capture total, which would miscount later,
         # unintegrated frames as "rejected" (the ~/Astronomy bug).
-        if stack_meta:
+        # A lower bound (a composite's recorded base only) has no rejection rate:
+        # the unrecorded layer's frames are in the denominator but not the count.
+        if stack_meta and stack_meta.get("stack_count_lower_bound"):
+            stack_meta = {**stack_meta, "frames_at_stack":
+                          frames_before if have_date_signal else t["frames"]}
+        elif stack_meta:
             denom = frames_before if (have_date_signal and frames_before > 0) else t["frames"]
             if denom > 0:
                 rejection_pct = round((1 - stack_meta["stack_frames"] / denom) * 100)

@@ -178,8 +178,8 @@ What it contains (and what each fixture exercises):
 | **`M13`** (globular cluster: lights + Seestar stack) | object-**type** variety (the corpus is otherwise galaxies + nebulae) — the prioritizer type-weights + a non-galaxy hero | §2.6 |
 | `M63` (+ `finished/` render + `stacks/` stack, one linear `_og` + one stretched `_processed`) | "up to date" processing status, an imported deliverable in the gallery, and the **AstroWizard picker's** linear-vs-stretched choice | §2.4 |
 | `M106` (+ `siril/` sandbox with **unimported** `…_spcc_processed.png/.fit`) | **Import finished work** round-trip (detection fix) | §2.4 |
-| `NGC 7000` (captured, **not** in seed catalog) | **auto-cataloging** on Refresh (becomes clickable, gets a journal) | §2.3 |
-| `M81 M82` (multi-object folder) | many-to-many target→object rollups | §2.3 |
+| `NGC 7000` (captured, **not** in seed catalog; `stacks/NGC_7000_HaBlend_final.fit`, a composite with only a `SUBEXPS` base) | **auto-cataloging** on Refresh (becomes clickable, gets a journal); *In stack* `≥ 0:03 (18 fr)`, a lower bound, no *Rejected* % | §2.3, §2.4 |
+| `M81 M82` (multi-object folder; `stacks/` holds two layer stacks of 10 and 4 frames + an RGB-composition `HaBlend_final.fit` whose header sums them to 38) | many-to-many target→object rollups; **composite stack counts**: Processing's *In stack* reads `0:05 (14 fr)`, decomposed from its layers | §2.3, §2.4 |
 | **`C 6`** (Cat's Eye under its Caldwell number: IRCUT + LP lights → a split, hardlinked `siril/` after the first Sync; a device stack; an **orphan journal** `Objects/C 6/` holding the `hero:` pin) beside **`NGC 6543`** (3 lights + the live journal with the proper name), and **`C 22`** alone | **#241 Merge or Rename Capture Target**: C 6 → NGC 6543 is the merge (frames move, links dropped, journals fold), C 22 → NGC 7662 the rename | §2.3 |
 | `Media/…_photo` stills + **`Lunar_video/`** (an `.mp4` and an `.avi`, each with its device `_thn.jpg` preview frame; a photo's own `_thn.jpg` duplicate; `.avi.idx`/`.avi.txt`; a nested `ASIVideoStack_Output/` holding a `.jpg` + `.fit`) | the Media scope end-to-end: **video posters** (the grid shows the Moon, not a filename), **recursive** discovery of processed output, **kind decided per file** (a `.jpg` in a `_video/` folder is a photo), Open → OS player, and **Library › Clean Up Imported Sidecars…** — which must offer the photo's duplicate and the `.avi` sidecars while **never** offering a video's poster | §2.3 |
 | `Inbox/` holding area: `unsorted_dump/` (headerless FITS + a stray render), loose `orphan.fit` + `NGC 281.fit` | **Import → Holding area panel** (6c): per-folder **manual assign** (object + kind → move into the store); `notes.txt`/`*_thn.` alongside are **not** surfaced | §2.2 |
@@ -872,6 +872,18 @@ Corpus, after the first Sync (so `C 6` has its split `siril/IRCUT` + `siril/LP`)
 ### 2.4 Processing
 
 *User guide: [Processing prep & hardlinks](docs/processing.md)*
+
+#### Composite stack counts  ⚙ *(automated — `test_build_derived.py` composites)*
+
+Siril's RGB composition sums its layers' `STACKCNT`/`LIVETIME`, so a blend's
+header claims frames once per channel. Corpus, after the first Sync, on Processing:
+- [ ] **`M81 M82`:** *In stack* is `0:05 (14 fr)`, not 38 frames; hovering it
+      names the two layer stacks (`M81_M82_10x20sec_og.fit`,
+      `M81_M82_4x20sec_ha_og.fit`); *+ new* is `—` (the blend is dated after every sub).
+- [ ] **`NGC 7000`:** *In stack* is `≥ 0:03 (18 fr)`; hovering says it is a lower
+      bound; *Rejected* is `—`.
+- [ ] The detail pane's *Processing status* table and the blend's gallery
+      *Integration* line show the same figures.
 
 #### Processing-prep round-trip (0.1f)  ⚙ *(prep + import round-trip automated — `test_siril.py` / `test_processing.py`)*
 **Preference**

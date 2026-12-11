@@ -658,7 +658,9 @@ it until file handoff proves limiting.
      60 px, cosine to 0 at 85 px on C6). Verified: the restored core matches
      the original to float precision.
    - *Expect it again:* likely on C22, C55 and M57's inner ring.
-10. **`pm` sums LIVETIME/STACKCNT across its inputs** unless given `-nosum`.
+10. **`pm` sums LIVETIME/STACKCNT across its inputs** unless given `-nosum`
+    (so does RGB composition; Processing's *In stack* resolves such a composite
+    from its layers — `build_derived._resolve_counts`).
 11. **Script quirks the instructions must override.**
     - VeraLux HMS defaults to the *Rec.709* sensor profile and Target Bg 0.20.
     - StarComposer has no undo, closes itself, and saves
