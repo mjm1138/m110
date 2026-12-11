@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QTableWidget, QTableWidgetItem, QWidget, QVBoxLayout, QToolButton, QLabel,
     QProgressBar, QProgressDialog, QStyleOptionProgressBar, QStylePainter, QLineEdit,
 )
+import shiboken6
 
 from m110 import derived, objects, siril
 from m110.ui.theme import muted_color, status_color, mono_font  # theme-driven (re-exported)
@@ -1006,10 +1007,38 @@ class ThumbnailSlots:
                 del d[k]
 
 
+def _qt_owners(callback) -> tuple:
+    """The Qt objects a thumbnail `callback` will touch: its bound `self`, the
+    objects its closure captured, and its default arguments — the shapes every
+    caller writes (`lambda pm, s=slug: self._on_thumb(s, pm)`,
+    `lambda pm, it=item: _set_icon(it, pm)`)."""
+    candidates = [getattr(callback, "__self__", None)]
+    candidates += list(getattr(callback, "__defaults__", None) or ())
+    for cell in getattr(callback, "__closure__", None) or ():
+        try:
+            candidates.append(cell.cell_contents)
+        except ValueError:          # an unfilled cell
+            pass
+    return tuple(o for o in candidates if isinstance(o, shiboken6.Shiboken.Object))
+
+
+def _owners_alive(owners) -> bool:
+    return all(shiboken6.isValid(o) for o in owners)
+
+
 class ThumbnailLoader(QObject):
     """Async, cached small-image loader for table/grid icon cells. Decodes off
     the UI thread and memo-caches by (path, size, crop, mtime) so re-sorts/
-    rebuilds don't redecode; a re-render (mtime change) invalidates the entry."""
+    rebuilds don't redecode; a re-render (mtime change) invalidates the entry.
+
+    **Callback lifetime.** A loader is shared by a page and outlives the widgets
+    that ask it for thumbnails: the Overview rebuilds its `CatalogBoard` after a
+    sync, a table clears its items, while their decodes are still in flight. A
+    callback that lands after the Qt object it would touch was destroyed is
+    dropped here, for every caller: the loader notes the Qt objects the callback
+    is bound to or captured (`_qt_owners`) when it is queued, and skips it once
+    any of them is deleted (`shiboken6.isValid`). Calling it anyway raised
+    "Internal C++ object (CatalogBoard) already deleted" (1.0.0b2 crash report)."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -1031,11 +1060,12 @@ class ThumbnailLoader(QObject):
         if cached and cached[0] == mtime:
             callback(_shown(cached[1]))
             return
+        entry = (callback, _qt_owners(callback))
         pending = self._pending.get(key)
         if pending is not None:
-            pending[1].append(callback)
+            pending[1].append(entry)
             return
-        self._pending[key] = (mtime, [callback])
+        self._pending[key] = (mtime, [entry])
         QThreadPool.globalInstance().start(_ThumbLoadTask(key[0], size, crop, self._signals))
 
     def _on_done(self, path: str, size: int, crop: str, img):
@@ -1050,8 +1080,9 @@ class ThumbnailLoader(QObject):
                 _thumb_cache.clear()
             _thumb_cache[key] = (mtime, img)
             pm = _shown(img)
-        for cb in callbacks:
-            cb(pm)
+        for cb, owners in callbacks:
+            if _owners_alive(owners):     # its widget may be gone by now
+                cb(pm)
 
 
 def modal_loop_active() -> bool:
@@ -1140,7 +1171,8 @@ class RowThumbnails:
             return
         icon = QIcon(pm)
         for item in self._items.get(slug, []):
-            item.setIcon(icon)
+            if shiboken6.isValid(item):   # the table may have been torn down
+                item.setIcon(icon)
 
 
 class SegmentStack(QStackedWidget):

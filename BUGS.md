@@ -1869,6 +1869,28 @@ is a release blocker for 0.3.0-beta.1 except F8, which is one line.
 
 ## UI niceties (backlog)
 
+- [x] **A thumbnail decode crashed into a deleted `CatalogBoard`** *(found
+  2026-12-10 in 1.0.0b2; done — `feature/thumb-lifetime-merge`)*. The Overview
+  shares one `ThumbnailLoader` across rebuilds, so a decode queued by a board that a
+  sync tore down called `self.update()` on the deleted board: `RuntimeError:
+  Internal C++ object (CatalogBoard) already deleted`. The loader now notes the Qt
+  objects each callback is bound to or captured (`widgets._qt_owners`: `__self__`,
+  closure cells, default args) and drops the callback once any is deleted
+  (`shiboken6.isValid`), for every caller (board, tile models, Media rows, the
+  Devices dark-library items); `RowThumbnails._apply` skips deleted items too.
+  `test_ui_overview_board.py` deletes a board mid-decode;
+  `test_ui_widgets.py` covers each callback shape.
+
+- [ ] **A combined capture target shows as one tile per object** *(reported
+  2026-12-10; by design, UX open)*. Merging `IC 434` into `NGC 2024 IC 434`
+  worked (frames moved, nothing retired, nothing stale), but the Deep Sky grid
+  still shows IC 434 and NGC 2024. Both are catalog objects, and the combined
+  folder feeds both (`scan_sessions.folder_to_slugs`, many-to-many), so each has
+  its own tile with identical totals and the same hero. That is the data model's
+  intent: each object gets catalog credit. The open question is presentation, for
+  example one tile for objects that share every capture, or a way to mark one
+  object as the field's primary. Decide with the user before building.
+
 - [x] **The inspector hero cropped the picture** *(done — `feature/hero-aspect-fit`)*.
   The 1.0 inspector's hero filled the pane's width and center-cropped the height to
   ¾ of it (at most 460 px), so a portrait Seestar stack lost most of its top and

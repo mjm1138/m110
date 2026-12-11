@@ -273,3 +273,42 @@ def test_board_shows_a_rerendered_hero_after_set_cells(qapp, tmp_path):
         assert b._pixmaps.get("m1").width() == 80
     finally:
         b.close()
+
+
+def test_board_deleted_while_its_thumbnail_decodes_is_a_no_op(qapp, qtbot, tmp_path):
+    """1.0.0b2 crash: the Overview shares one `ThumbnailLoader` across rebuilds, so
+    a decode queued by a board that a sync then tore down landed on the deleted
+    board — `self.update()` raised "Internal C++ object (CatalogBoard) already
+    deleted". The loader must drop a callback whose widget is gone."""
+    import shiboken6
+    from PySide6.QtGui import QImage
+    from m110.ui.widgets import ThumbnailLoader, drain_thumbnail_pool
+    hero = tmp_path / "m1-pending.jpg"
+    img = QImage(64, 48, QImage.Format.Format_RGB32)
+    img.fill(QColor("#404040"))
+    assert img.save(str(hero), "JPG")
+    loader = ThumbnailLoader()            # the page's: it outlives the board
+    cells = _cells(n=10, captured=("m1",))
+    b = CatalogBoard(loader=loader)
+    b.resize(900, b.heightForWidth(900))
+    b.show()
+    qapp.processEvents()
+    b.set_cells(cells, {"m1": hero}, {})
+    assert loader._pending, "the hero decode should be in flight"
+    shiboken6.delete(b)                   # the rebuild destroys the board first
+    with qtbot.captureExceptions() as raised:
+        drain_thumbnail_pool()
+        qapp.processEvents()              # deliver the finished decode
+    assert not raised, raised
+    assert not loader._pending
+
+    # A live board still gets its thumbnail from the same loader.
+    b2 = CatalogBoard(loader=loader)
+    try:
+        b2.resize(900, b2.heightForWidth(900))
+        b2.show()
+        qapp.processEvents()
+        b2.set_cells(cells, {"m1": hero}, {})
+        qtbot.waitUntil(lambda: b2._pixmaps.get("m1") is not None, timeout=5000)
+    finally:
+        b2.close()
