@@ -98,7 +98,12 @@ You can orient without a maintainer walkthrough:
 2. Make your change, add/adjust tests, and run `pytest -q` locally.
 3. Update the docs noted above.
 4. Sign your commits (`git commit -s`, see DCO below) and open a PR against `main`.
-5. CI (`pytest -q` on Python 3.11 + 3.14) must pass before merge.
+5. CI (`pytest -q` on Python 3.11 + 3.14) must pass before merge. CI skips what it
+   has already passed for the same code (`tools/ci_fingerprint.py`): a push that
+   changes only engineering notes (BUGS, ROADMAP, …) goes green in seconds, and one
+   that changes only `CHANGELOG.md`, `README.md`, `docs/` or `site/` runs just the
+   `@pytest.mark.docs` tests. A test that reads those files must carry that marker
+   (`tests/test_ci_fingerprint.py` checks).
 
 The [pull request template](.github/PULL_REQUEST_TEMPLATE.md) has the checklist.
 

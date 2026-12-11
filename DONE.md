@@ -635,6 +635,41 @@ so the fix is `wait()`-before-delete, not a test).
 
 ---
 
+## CI skips code it already passed *(2026-12-10, `feature/ci-skip-tested`)*
+
+**Why.** Every push ran the full suite on both Pythons (≈7 min on 3.11, ≈10 on
+3.14; install ≈20 s). PR #260's follow-up commit changed only BUGS.md and paid for
+all of it again, and the merge waited on it.
+
+**What.** `tools/ci_fingerprint.py` (stdlib, reads the git index, so a shallow
+checkout works) hashes the tree in three tiers: **notes** (ROADMAP, DONE, BUGS,
+TESTING*, DATA_MODEL, UI_ROADMAP, CLAUDE, … `docs-archive/`) ignored; **docs**
+(CHANGELOG, README, `docs/`, `site/`) hashed apart; **code** = everything else,
+unlisted files included. `ci.yml` looks up an `actions/cache` marker keyed
+`ci-pass-v1-py<ver>-<ISO week>-<code>-<docs>` (`lookup-only`): exact → skip; same
+code (restore-key prefix) → `pytest -m docs` (the 10 `test_build_docs` tests, ~4 s
++ install); none → the full suite + MCP smoke. A green run saves the marker.
+`tests/test_ci_fingerprint.py` guards the lists: no Python string literal names a
+note as a path, every test reading CHANGELOG/README/docs/site is `docs`-marked,
+every listed note exists.
+
+**Decided.**
+- **Skip steps, not the job.** The required checks are `test (3.11)`/`test (3.14)`;
+  `paths-ignore` or a job-level `if:` leaves them unreported, and the PR waits
+  forever.
+- **Trust.** Cache scope does the work: a PR reads its own and `main`'s markers, and
+  `main` reads only `main`'s, so a PR can never vouch for code on `main`. So the
+  push to `main` after a merge usually re-tests (its tree is new to `main`).
+- **The week in the key** gives unchanged code a full run each ISO week, so drift in
+  unpinned dependencies (the `mcp` 2.0 break, Dependabot #115) still surfaces.
+- No CHANGELOG entry: nothing a user sees changes.
+- **The guard reads strings with `ast`, not `tokenize`.** 3.11 tokenizes an
+  f-string as one STRING (so it flagged a GitHub URL ending `/DONE.md`); 3.12+
+  splits it into FSTRING_* tokens, which the tokenizer version never saw. `ast`
+  is the same on every version; URLs are exempt (not a file read).
+
+---
+
 ## Composite stacks: "In stack" counts the frames behind a blend *(2026-12-10, `feature/composite-stack-counts`)*
 
 **Why.** Live `M81 M82` read *In stack* 64:37 (10788 fr) beside 30:16 raw. Its

@@ -16,6 +16,10 @@ sys.path.insert(0, str(ROOT / "tools"))
 pytest.importorskip("markdown")
 import build_docs  # noqa: E402
 
+# The CI docs tier (`pytest -m docs`, see tools/ci_fingerprint.py): these are the
+# tests a CHANGELOG / README / docs/ edit can break.
+pytestmark = pytest.mark.docs
+
 TAG = "v9.9.9-beta.1"
 
 
