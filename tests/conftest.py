@@ -11,6 +11,12 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import pytest
 
 
+def pytest_configure(config):
+    config.addinivalue_line(
+        "markers", "docs: reads CHANGELOG/README/docs/ — the CI docs tier "
+        "(tools/ci_fingerprint.py) runs only these when only those files changed")
+
+
 @pytest.fixture(scope="session", autouse=True)
 def _seal_live_store(tmp_path_factory):
     """Hard safety net: for the whole test session, point M110 at a throwaway data

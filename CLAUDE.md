@@ -378,7 +378,7 @@ tools/           release.py · build_docs.py · make_test_corpus.py · smoke_mcp
                  drill_backup_s3.py (real MinIO) · repro_modal_uaf.py · gen_*.py
 packaging/       common/ (PyInstaller shims + hooks) · macos/ · linux/ · windows/
 site/            m110.space landing page + docs/<tag>/ versioned user guide (committed)
-.github/         ci.yml (pytest) · release.yml (tag builds) · issue/PR templates
+.github/         ci.yml (pytest; skips code it already passed — `tools/ci_fingerprint.py`, docs tier = `-m docs`) · release.yml (tag builds) · issue/PR templates
 docs/            user guide · docs-archive/  point-in-time records
 ROADMAP.md · DONE.md · BUGS.md · TESTING.md · DATA_MODEL.md · UI_ROADMAP.md · CHANGELOG.md
 README.md · CONTRIBUTING.md · CODE_OF_CONDUCT.md · SECURITY.md · LICENSE / NOTICE
