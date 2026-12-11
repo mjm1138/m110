@@ -1881,15 +1881,18 @@ is a release blocker for 0.3.0-beta.1 except F8, which is one line.
   `test_ui_overview_board.py` deletes a board mid-decode;
   `test_ui_widgets.py` covers each callback shape.
 
-- [ ] **A combined capture target shows as one tile per object** *(reported
-  2026-12-10; by design, UX open)*. Merging `IC 434` into `NGC 2024 IC 434`
+- [x] **A combined capture target shows as one tile per object** *(reported
+  2026-12-10; closed as by design)*. Merging `IC 434` into `NGC 2024 IC 434`
   worked (frames moved, nothing retired, nothing stale), but the Deep Sky grid
   still shows IC 434 and NGC 2024. Both are catalog objects, and the combined
   folder feeds both (`scan_sessions.folder_to_slugs`, many-to-many), so each has
-  its own tile with identical totals and the same hero. That is the data model's
-  intent: each object gets catalog credit. The open question is presentation, for
-  example one tile for objects that share every capture, or a way to mark one
-  object as the field's primary. Decide with the user before building.
+  its own tile with identical totals and the same hero. **Decision (user,
+  2026-12-10): keep two tiles.** The grid shows one tile per catalog object, and a
+  combined target counts toward each object it names. Considered and not taken:
+  one tile for objects that share every capture; marking one object as the
+  primary of a combined target and hiding the other from the grid; an inspector
+  "captured with …" line; renaming the target to one object, which drops the
+  other's capture credit.
 
 - [x] **The inspector hero cropped the picture** *(done — `feature/hero-aspect-fit`)*.
   The 1.0 inspector's hero filled the pane's width and center-cropped the height to
