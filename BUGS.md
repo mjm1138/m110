@@ -870,7 +870,12 @@ Legend: `[ ]` open · `[~]` partially done
   most likely macOS's SMB client caching handles under leases, not M110 leaking
   them; don't chase it without evidence. Samba-side tuning (`vfs_fruit`, no
   signing) is a separate, smaller lever; it was deliberately left off for this test.
-  How long the whole scan took wasn't recorded; time it when reproducing.
+  Timings, same day (Mike): importing 2,138 lights (8.3 GB) took 6:39, about
+  **21 MB/s**, the same as the Finder copy, so the copy phase is link-bound and
+  fine. A re-scan of the share afterwards took **2:22** for ~8,250 FITS, about
+  **17 ms per file** (~58 files/s), which is roughly two to three round trips per
+  header at ~7 ms. That re-scan is the number to beat: ideas 1 and 3 should cut it
+  the most.
 
 ### NINA output (found 2026-11-07; umbrella issue #203)
 
