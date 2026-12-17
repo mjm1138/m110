@@ -839,6 +839,39 @@ Legend: `[ ]` open · `[~]` partially done
 
 ## Import
 
+- [ ] **Scanning a network share is slow: header reads are serial, one round trip
+  chain per file** (found 2026-12-17, Astronomy session). Source: the Pi's read-only
+  SMB share `smb://skywalker.local/nina` (PINS output, 8,250 FITS, 34 GB, 4.15 MB
+  subs), mounted in Finder on the Mac over Wi-Fi (5 GHz, −48 dBm, ~7 ms RTT).
+  Measured on the Pi's `smbd` for the session:
+  - A plain Finder copy of a ~511 MB file ran at **21–23 MB/s**, so the link and
+    Samba are fine.
+  - During M110's import scan, `smbd` served **~2 MB/s**, opening one sub at a time,
+    with the Pi's CPU 97% idle and no disk wait. The scan was the slow part, not
+    the transfer.
+
+  Why (from `ingest.py`): `frame_info()` does one `fits.getheader()` per file, and
+  the classifiers call it in a plain loop (`_classify_seestar_dir` / `_classify_raw_dir`
+  / `_classify_dwarf_dir` …). Header-only is right, but each call over SMB is an
+  open + attribute/stream queries + several small block reads + close, all waiting
+  on the network in turn, so per-file latency, not bandwidth, sets the pace.
+  Ideas, cheapest first (none measured yet):
+  1. **Read headers concurrently** when the source is on a network volume (a small
+     thread pool, e.g. 8–16; the work is I/O-bound). This hides the round trips.
+  2. **One bounded read per file**: read e.g. the first 16 × 2880 bytes in one call
+     and parse with `fits.Header.fromstring`, falling back to `getheader` only when
+     `END` isn't in that block. Fewer SMB read requests per file.
+  3. **Skip files already imported** (path + size + mtime against what the store
+     already holds), so rescanning a share only costs the new nights.
+  4. Make sure no file's header is read twice in one scan (`frame_info` callers,
+     `_sniff_capture`, `annotate_pointing` → `frame_radec`).
+
+  Note: the Mac held ~100 `.fits` handles open on the share after the scan. That is
+  most likely macOS's SMB client caching handles under leases, not M110 leaking
+  them; don't chase it without evidence. Samba-side tuning (`vfs_fruit`, no
+  signing) is a separate, smaller lever; it was deliberately left off for this test.
+  How long the whole scan took wasn't recorded; time it when reproducing.
+
 ### NINA output (found 2026-11-07; umbrella issue #203)
 
 Source: a Seestar S50 run by PINS (NINA 3.3.0.1058) over Alpaca on 2026-11-06,
