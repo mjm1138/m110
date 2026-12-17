@@ -150,6 +150,7 @@ _NAZ_SEESTAR = ("No Filter (Broadband)", "LP (Narrowband)")
 _NAZ_DWARF = ("Astro filter (UV/IR)", "Dual-Band")
 _NAZ_SCOPES = {
     "seestar_s50": ("ZWO Seestar S50", *_NAZ_SEESTAR),
+    "seestar_s50_pro": ("ZWO Seestar S50 Pro", *_NAZ_SEESTAR),   # Naztronomy ≥ 2.0.7
     "seestar_s30": ("ZWO Seestar S30", *_NAZ_SEESTAR),
     "seestar_s30_pro": ("ZWO Seestar S30 Pro", *_NAZ_SEESTAR),
     "dwarf_3": ("Dwarf 3", *_NAZ_DWARF),

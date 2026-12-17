@@ -59,6 +59,10 @@ gate is a hardening list plus a freeze, not more milestones.
 - **Path:** `1.0.0-beta.N` while blockers are open → **`1.0.0-rc.1`** once none are
   open and the store shape hasn't changed → **`1.0.0`** after one or two clean release
   candidates, with the installers smoke-tested on real hardware on all three platforms.
+- **New-device support is the exception** *(Mike, 2026-12-17)*: a preset for a telescope
+  users report (a `DEVICE_PRESETS` entry, its `TELESCOP` rule, its Siril scope) is
+  data-only and goes in when asked, freeze or not. First case: the Seestar S50 Pro
+  ([#263](https://github.com/mjm1138/m110/issues/263)), in rc.1.
 - **Draco does not gate 1.0.** Device-level calibration on `main` is additive, and the
   header-stamp shim lives only on `feature/draco`. But Draco work must not land store
   changes during the freeze; it ships in 1.x.
@@ -1393,10 +1397,13 @@ remaining device-source gaps collect here:
       matched to within a few minutes (the window fits anywhere in 2.4–2.6 °C, and
       the device may decide on a smoothed or periodically sampled temperature) —
       three observed switches can't pin it closer; more cooling runs would.
-    - *S30 / S30 Pro:* `devices.darks_applied_on_device` assumes they dark-subtract
-      on-device like the S50 (same ZWO pipeline) — unmeasured. If wrong, those users
-      silently lose dark calibration. Verify with one S30 sub + master (the same
-      hot-pixel check as the S50).
+    - ~~*S30 / S30 Pro / S50 Pro:* do they dark-subtract on-device like the S50?~~
+      **Settled 2026-12-17 (Mike, #263): every Seestar's app subs arrive
+      dark-subtracted; only frames through the ZWO Alpaca driver (N.I.N.A.) don't.**
+      `devices.darks_applied_on_device` is now "any `seestar_*` preset" rather than
+      a list, and the Alpaca exception stays per frame (`capture_profiles`). The S50
+      Pro's `TELESCOP = 'S50 Pro_<serial>'`, `CREATOR`, `BIAS`, `FOCALLEN = 260` and
+      2.9 µm were confirmed from a real header on #263 (2026-12-17).
     - *Which firmware / app version introduced the dark library?* Unknown; record it
       so "subs before the library" can be dated and the S30 question scoped.
     - *A real `m110-stack` run on a Seestar target* (needs Siril) — slice 1's

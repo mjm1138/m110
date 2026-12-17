@@ -85,8 +85,8 @@ _PANEL_RE = r"^(?P<base>.+?)[\s_-]+Panel[\s_-]*\d+$"
 
 # A Seestar unit's serial as N.I.N.A. sees it, through the ZWO Alpaca driver:
 # INSTRUME = 'Seestar S50_15e7e390 Telephoto Camera' → 'S50_15e7e390', the key
-# the Seestar app's own TELESCOP gives. (An S30 Pro's spelling is unverified, so it
-# falls through to TELESCOP rather than being guessed.)
+# the Seestar app's own TELESCOP gives. (An S30 Pro's or S50 Pro's spelling is
+# unverified, so it falls through to TELESCOP rather than being guessed.)
 _SEESTAR_SERIAL_RULE = ("INSTRUME", r"\bSeestar\s+(S\d+)_([0-9A-Fa-f]+)\b", "{1}_{2}")
 
 BUILTIN: tuple[CaptureProfile, ...] = (
@@ -117,8 +117,9 @@ BUILTIN: tuple[CaptureProfile, ...] = (
                 ("TELESCOP", r"^\s*(?:Seestar\s+)?S\d+")),
                (("BIAS", r"\S"), ("SWCREATE", None), ("INSTRUME", r"\bSeestar\b")),),
         panel_re=_PANEL_RE,
-        # the app dark-subtracts every sub it saves (S50 measured; S30s run the
-        # same pipeline) — so an app frame is True whatever its TELESCOP says
+        # the app dark-subtracts every sub it saves (S50 measured; every Seestar
+        # model runs the same pipeline) — so an app frame is True whatever its
+        # TELESCOP says. Only Alpaca (N.I.N.A., above) delivers undarked subs.
         darks_applied=True,
     ),
     CaptureProfile(

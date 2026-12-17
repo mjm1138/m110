@@ -27,6 +27,14 @@ changes a **user** would notice, per release.
   finished work still waiting in the old folder. Future imports under the old
   name go to the new one unless you untick that.
   ([#241](https://github.com/mjm1138/m110/issues/241))
+- **Seestar S50 Pro support.** M110 now recognises the S50 Pro from its frames
+  and names it "ZWO Seestar S50 Pro". Before this it was mistaken for a plain S50,
+  so planning and integration goals used the S50's 250 mm optics instead of the
+  Pro's 260 mm, and Siril prep set up the Naztronomy script for the wrong sensor.
+  The S50 Pro is also in the Devices page's **Model** list, so you can pick it by
+  hand. Siril prep needs version 2.0.7 or later of the Naztronomy script, the
+  first to know the S50 Pro.
+  ([#263](https://github.com/mjm1138/m110/issues/263))
 
 ### Changed
 - **Importing finished work refreshes the Library faster.** After **Import

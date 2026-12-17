@@ -140,11 +140,17 @@ class Device:
 #   (skiesandscopes.com). S30 Pro: 30 mm / 160 mm (f/5.3), IMX585 2.9 µm —
 #   highpointscientific.com and astrobackyard.com reviews (early coverage said
 #   150 mm; launched listings agree on 160).
+# * S50 Pro (#263, 2026-12-17): 50 mm / 260 mm (f/5.2), OmniVision OS08B10 2.9 µm,
+#   3840×2160 — astrobackyard.com review; FOCALLEN 260 and XPIXSZ 2.9 confirmed
+#   from a real S50 Pro header (#263). Ceiling
+#   assumed from the shared Seestar app, like the S30s (UNVERIFIED).
 # * Dwarf 3: 35 mm / 150 mm (f/4.3), IMX678 2.0 µm — explorescientific.com spec
 #   sheet. Dwarf Mini: 30 mm / 150 mm (f/5), IMX662 2.9 µm — astronomics.com,
 #   B&H listings.
 DEVICE_PRESETS: dict[str, Device] = {
     "seestar_s50": Device(),
+    "seestar_s50_pro": Device(name="ZWO Seestar S50 Pro", aperture_mm=50.0,
+                              focal_length_mm=260.0, pixel_um=2.9),
     "seestar_s30": Device(name="ZWO Seestar S30", aperture_mm=30.0,
                           focal_length_mm=150.0, pixel_um=2.9),
     "seestar_s30_pro": Device(name="ZWO Seestar S30 Pro", aperture_mm=30.0,

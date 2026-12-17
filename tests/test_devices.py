@@ -17,11 +17,25 @@ def test_preset_key_maps_known_devices_and_every_key_exists():
         "S50_15e7e390": "seestar_s50", "Seestar S50": "seestar_s50",
         "Seestar S30": "seestar_s30", "S30 Pro": "seestar_s30_pro",
         "S30_pro_abc": "seestar_s30_pro",
+        # #263: the S50 Pro, never read as a plain S50
+        "S50 Pro_8a9c47f8": "seestar_s50_pro", "Seestar S50 Pro": "seestar_s50_pro",
+        "S50Pro_abc": "seestar_s50_pro", "S50P": "seestar_s50_pro",
+        "S50_pro_abc": "seestar_s50_pro",
     }
     for tel, key in cases.items():
         assert devices.preset_key(tel) == key, tel
         assert key in DEVICE_PRESETS
     assert devices.preset_key("ASIAIR") is None
+    assert devices.preset_key("S50_15e7e390") == "seestar_s50"   # hex serial, no 'p'
+
+
+def test_s50_pro_is_named_dark_subtracted_and_has_its_own_optics():
+    assert devices.display_name("S50 Pro_8a9c47f8") == "ZWO Seestar S50 Pro · 8a9c47f8"
+    assert devices.darks_applied_on_device("S50 Pro_8a9c47f8")
+    pro = DEVICE_PRESETS["seestar_s50_pro"]
+    assert (pro.aperture_mm, pro.focal_length_mm, pro.pixel_um) == (50.0, 260.0, 2.9)
+    assert round(pro.f_ratio, 1) == 5.2
+    assert pro.start_alt_ceiling_deg == 78.0 and pro.ceiling_is_hard
     assert devices.preset_key("") is None
     assert devices.preset_key(None) is None
 
