@@ -46,8 +46,8 @@ _PRESET_RULES = (
     (r"dwarf\s*(3|iii)\b", "dwarf_3"),
     (r"\bs30\s*pro\b|s30_?pro", "seestar_s30_pro"),
     (r"\bs30\b|s30_", "seestar_s30"),
-    # the S50 Pro's app writes TELESCOP = 'S50 Pro_<serial>' (as third-party tools
-    # read real subs, #263); 'S50Pro' / 'S50P' are the other spellings in use.
+    # the S50 Pro's app writes TELESCOP = 'S50 Pro_<serial>' (a real header, #263);
+    # 'S50Pro' / 'S50P' are spellings other tools use.
     # Before the S50 rule, whose `\bs50\b` would otherwise take it.
     (r"\bs50[\s_]*p(?:ro)?(?![a-z])", "seestar_s50_pro"),
     (r"\bs50\b|s50_", "seestar_s50"),

@@ -141,8 +141,8 @@ class Device:
 #   highpointscientific.com and astrobackyard.com reviews (early coverage said
 #   150 mm; launched listings agree on 160).
 # * S50 Pro (#263, 2026-12-17): 50 mm / 260 mm (f/5.2), OmniVision OS08B10 2.9 µm,
-#   3840×2160 — astrobackyard.com review; FOCALLEN 260 and 2.9 µm agree with what
-#   third-party tools record from real subs (PhotonLog, Astrocontroller). Ceiling
+#   3840×2160 — astrobackyard.com review; FOCALLEN 260 and XPIXSZ 2.9 confirmed
+#   from a real S50 Pro header (#263). Ceiling
 #   assumed from the shared Seestar app, like the S30s (UNVERIFIED).
 # * Dwarf 3: 35 mm / 150 mm (f/4.3), IMX678 2.0 µm — explorescientific.com spec
 #   sheet. Dwarf Mini: 30 mm / 150 mm (f/5), IMX662 2.9 µm — astronomics.com,

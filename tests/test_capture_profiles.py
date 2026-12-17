@@ -88,10 +88,18 @@ def test_every_seestar_app_sub_is_darked_and_only_alpaca_is_not():
     for key, dev in DEVICE_PRESETS.items():          # every Seestar, no list to forget
         assert devices.preset_key(dev.name) == key
         assert devices.darks_applied_on_device(dev.name) is key.startswith("seestar_")
-    pro_app = {"TELESCOP": "S50 Pro_8a9c47f8", "CREATOR": "ZWO Seestar S50 Pro",
-               "BIAS": 2065}
-    assert cp.darks_applied(pro_app) is True
-    assert devices.darks_applied_on_device("S50 Pro_8a9c47f8")
+    # the capture cards of a real S50 Pro frame, from the #263 reporter's header
+    pro_app = {"CREATOR": "ZWO Seestar S50 Pro", "PRODUCER": "ZWO", "BIAS": 2064,
+               "FOCALLEN": 260.0, "XPIXSZ": 2.90000009536743, "WIDECAM": 0,
+               "FILTER": "IRCUT", "GAIN": 200, "TELESCOP": "S50 Pro_446fa764",
+               "OBJECT": "M 31"}
+    assert cp.facts(pro_app) == {"device": "S50 Pro_446fa764", "darks_applied": True,
+                                 "capture": "seestar-app"}
+    assert devices.preset_key(pro_app["TELESCOP"]) == "seestar_s50_pro"
+    assert devices.display_name(pro_app["TELESCOP"]) == "ZWO Seestar S50 Pro · 446fa764"
+    pro = DEVICE_PRESETS["seestar_s50_pro"]
+    assert (pro.focal_length_mm, pro.pixel_um) == (pro_app["FOCALLEN"],
+                                                   round(pro_app["XPIXSZ"], 1))
     pro_alpaca = {"TELESCOP": "S50 Pro Prime", "SWCREATE": "N.I.N.A. 3.1",
                   "INSTRUME": "Seestar S50 Pro_8a9c47f8 Telephoto Camera"}
     assert cp.darks_applied(pro_alpaca) is False
