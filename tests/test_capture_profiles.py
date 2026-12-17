@@ -78,3 +78,23 @@ def test_facts_bundles_the_three_answers():
     assert cp.facts(NINA_LIGHT) == {"device": "S50_15e7e390",
                                     "darks_applied": False, "capture": "nina"}
     assert cp.facts(APP_SUB)["capture"] == "seestar-app"
+
+
+def test_every_seestar_app_sub_is_darked_and_only_alpaca_is_not():
+    """#263 (Mike, 2026-12-17): a Seestar's app subs arrive dark-subtracted
+    whatever the model; only frames through the ZWO Alpaca driver don't."""
+    from m110 import devices
+    from m110.planning_config import DEVICE_PRESETS
+    for key, dev in DEVICE_PRESETS.items():          # every Seestar, no list to forget
+        assert devices.preset_key(dev.name) == key
+        assert devices.darks_applied_on_device(dev.name) is key.startswith("seestar_")
+    pro_app = {"TELESCOP": "S50 Pro_8a9c47f8", "CREATOR": "ZWO Seestar S50 Pro",
+               "BIAS": 2065}
+    assert cp.darks_applied(pro_app) is True
+    assert devices.darks_applied_on_device("S50 Pro_8a9c47f8")
+    pro_alpaca = {"TELESCOP": "S50 Pro Prime", "SWCREATE": "N.I.N.A. 3.1",
+                  "INSTRUME": "Seestar S50 Pro_8a9c47f8 Telephoto Camera"}
+    assert cp.darks_applied(pro_alpaca) is False
+    # a Seestar-named frame with no capture-path cards is still asked, not guessed
+    assert cp.darks_applied({"TELESCOP": "S50 Pro_8a9c47f8"}) is None
+    assert not devices.darks_applied_on_device("DWARF 3")

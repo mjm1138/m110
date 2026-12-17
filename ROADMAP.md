@@ -1397,12 +1397,13 @@ remaining device-source gaps collect here:
       matched to within a few minutes (the window fits anywhere in 2.4–2.6 °C, and
       the device may decide on a smoothed or periodically sampled temperature) —
       three observed switches can't pin it closer; more cooling runs would.
-    - *S30 / S30 Pro / S50 Pro:* `devices.darks_applied_on_device` assumes they
-      dark-subtract on-device like the S50 (same ZWO pipeline) — unmeasured. If wrong,
-      those users silently lose dark calibration. Verify with one sub + master (the
-      same hot-pixel check as the S50). The S50 Pro's `TELESCOP = 'S50 Pro_<serial>'`
-      comes from third-party tools, not a header we've seen; #263 asks the reporter
-      for one.
+    - ~~*S30 / S30 Pro / S50 Pro:* do they dark-subtract on-device like the S50?~~
+      **Settled 2026-12-17 (Mike, #263): every Seestar's app subs arrive
+      dark-subtracted; only frames through the ZWO Alpaca driver (N.I.N.A.) don't.**
+      `devices.darks_applied_on_device` is now "any `seestar_*` preset" rather than
+      a list, and the Alpaca exception stays per frame (`capture_profiles`). Still
+      open: the S50 Pro's `TELESCOP = 'S50 Pro_<serial>'` comes from third-party
+      tools, not a header we've seen; #263 asks the reporter for one.
     - *Which firmware / app version introduced the dark library?* Unknown; record it
       so "subs before the library" can be dated and the S30 question scoped.
     - *A real `m110-stack` run on a Seestar target* (needs Siril) — slice 1's

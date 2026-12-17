@@ -117,8 +117,9 @@ BUILTIN: tuple[CaptureProfile, ...] = (
                 ("TELESCOP", r"^\s*(?:Seestar\s+)?S\d+")),
                (("BIAS", r"\S"), ("SWCREATE", None), ("INSTRUME", r"\bSeestar\b")),),
         panel_re=_PANEL_RE,
-        # the app dark-subtracts every sub it saves (S50 measured; S30s run the
-        # same pipeline) — so an app frame is True whatever its TELESCOP says
+        # the app dark-subtracts every sub it saves (S50 measured; every Seestar
+        # model runs the same pipeline) — so an app frame is True whatever its
+        # TELESCOP says. Only Alpaca (N.I.N.A., above) delivers undarked subs.
         darks_applied=True,
     ),
     CaptureProfile(

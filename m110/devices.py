@@ -57,17 +57,18 @@ _PRESET_RULES = (
 # Devices whose saved subs are ALREADY dark-subtracted on the device. Measured on
 # a Seestar S50 (2026-10-18): the hot pixels of its own master darks are absent
 # from every raw `_sub` frame, before and after the firmware began keeping a dark
-# library. The S30s and the S50 Pro run the same ZWO pipeline and are assumed to
-# match (the S50 Pro's app subs carry the same BIAS card and dark library). Applying
-# a library dark to these subs again would double-subtract (DONE.md).
-_DARKS_APPLIED_ON_DEVICE = frozenset({"seestar_s50", "seestar_s50_pro", "seestar_s30",
-                                     "seestar_s30_pro"})
+# library. The rule is every Seestar model, not a list (Mike, 2026-12-17, #263):
+# the ZWO app pipeline is shared, so a Seestar's app subs arrive dark-subtracted;
+# the exception is a frame captured through the ZWO Alpaca driver (N.I.N.A.),
+# which `capture_profiles` decides per frame from its capture-path cards. Applying
+# a library dark to app subs again would double-subtract (DONE.md).
+_DARKS_APPLIED_PREFIX = "seestar_"
 
 
 def darks_applied_on_device(telescop: str | None) -> bool:
     """True when this telescope's subs come off the device already dark-subtracted,
     so a library dark is reference data, never something to apply again."""
-    return preset_key(telescop) in _DARKS_APPLIED_ON_DEVICE
+    return (preset_key(telescop) or "").startswith(_DARKS_APPLIED_PREFIX)
 
 
 def display_name(telescop: str | None) -> str:
