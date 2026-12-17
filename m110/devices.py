@@ -46,6 +46,10 @@ _PRESET_RULES = (
     (r"dwarf\s*(3|iii)\b", "dwarf_3"),
     (r"\bs30\s*pro\b|s30_?pro", "seestar_s30_pro"),
     (r"\bs30\b|s30_", "seestar_s30"),
+    # the S50 Pro's app writes TELESCOP = 'S50 Pro_<serial>' (as third-party tools
+    # read real subs, #263); 'S50Pro' / 'S50P' are the other spellings in use.
+    # Before the S50 rule, whose `\bs50\b` would otherwise take it.
+    (r"\bs50[\s_]*p(?:ro)?(?![a-z])", "seestar_s50_pro"),
     (r"\bs50\b|s50_", "seestar_s50"),
 )
 
@@ -53,9 +57,11 @@ _PRESET_RULES = (
 # Devices whose saved subs are ALREADY dark-subtracted on the device. Measured on
 # a Seestar S50 (2026-10-18): the hot pixels of its own master darks are absent
 # from every raw `_sub` frame, before and after the firmware began keeping a dark
-# library. The S30s run the same ZWO pipeline and are assumed to match. Applying
+# library. The S30s and the S50 Pro run the same ZWO pipeline and are assumed to
+# match (the S50 Pro's app subs carry the same BIAS card and dark library). Applying
 # a library dark to these subs again would double-subtract (DONE.md).
-_DARKS_APPLIED_ON_DEVICE = frozenset({"seestar_s50", "seestar_s30", "seestar_s30_pro"})
+_DARKS_APPLIED_ON_DEVICE = frozenset({"seestar_s50", "seestar_s50_pro", "seestar_s30",
+                                     "seestar_s30_pro"})
 
 
 def darks_applied_on_device(telescop: str | None) -> bool:

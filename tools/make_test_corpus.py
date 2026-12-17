@@ -8,6 +8,8 @@ small rendered PNGs) that exercises the whole app:
   * a captured object shot with a **DwarfLab Dwarf 3** (M42): header-rich `.fits`
         subs (Duo-Band narrowband) + an in-app `stacked-16_*.fits` stack → exercises
         the `.fits` extension, a narrowband filter, and 2nd-device rendering/sessions
+  * an **S50 Pro** night on M81 (`TELESCOP = 'S50 Pro_5eed50a0'`, #263) → the
+        Devices page names it "ZWO Seestar S50 Pro", never a plain S50
   * a captured **globular cluster** (M13) → object-type variety (the corpus is
         otherwise galaxies + nebulae; feeds the prioritizer type-weights)
   * **Seestar S50 captures with its dark library** (M 72, M 76): subs carrying
@@ -257,6 +259,7 @@ def _dwarf_stack(folder: str, obj: str, ra: float, dec: float, n: int, exp: int,
 SEESTAR_DARKS = Path(__file__).resolve().parent.parent / "tests" / "data" / "seestar_darklibrary"
 S50_TELESCOP = "S50_c0ffee00"          # a fake unit serial (the real masters carry none)
 S30_TELESCOP = "S30_deadbeef"          # a second scope — M13 + one M51 night (Devices page)
+S50_PRO_TELESCOP = "S50 Pro_5eed50a0"  # the S50 Pro's app spelling (#263) — one M81 night
 S30_NICKNAME = "Travel S30"            # shipped in devices.toml → the registry demo
 # M106's Stackhammer preset as shipped, and the one the staged proposal offers.
 STACKHAMMER_PRESET = {"weight": "fwhm", "feather": 30}
@@ -411,6 +414,10 @@ def build(out: Path):
     ra, dec = C("m81")
     _lights("M81", "M81", ra, dec, 20, "IRCUT", base + timedelta(days=1), 15, 400)
     _seestar_stack("M81", "M81", ra, dec, 80, 20, "IRCUT", base + timedelta(days=1, hours=1), 500)
+    # an S50 Pro night (#263): TELESCOP 'S50 Pro_<serial>' → its own device, named
+    # "ZWO Seestar S50 Pro" (never a plain S50), Model picker + Siril scope to match
+    _lights("M81", "M81", ra, dec, 20, "IRCUT", base + timedelta(days=6), 8, 450,
+            telescop=S50_PRO_TELESCOP)
     # …and a finish waiting in its `astrowizard/` folder, as StackingWizard 1.1
     # leaves it: the mosaic master, the `_field_map.jpg` it saves beside every
     # mosaic, the optional `_depth.png` frames-deep map, then the user's

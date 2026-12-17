@@ -79,6 +79,8 @@ def test_is_dual_band(filt, dual):
     ("S50_15e7e390", "LP", "ZWO Seestar S50", "LP (Narrowband)"),
     ("S50_15e7e390", "IRCUT", "ZWO Seestar S50", "No Filter (Broadband)"),
     ("S30_abc", "LP", "ZWO Seestar S30", "LP (Narrowband)"),
+    ("S50 Pro_8a9c47f8", "LP", "ZWO Seestar S50 Pro", "LP (Narrowband)"),     # #263
+    ("S50 Pro_8a9c47f8", "IRCUT", "ZWO Seestar S50 Pro", "No Filter (Broadband)"),
     ("DWARF 3", "Duo-Band", "Dwarf 3", "Dual-Band"),
     ("DWARF 3", "Astro", "Dwarf 3", "Astro filter (UV/IR)"),
     ("DWARF 3", "VIS", "Dwarf 3", "Astro filter (UV/IR)"),

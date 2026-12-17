@@ -132,7 +132,7 @@ def test_pick_start_ignores_unclear_and_no_ceiling():
 
 def test_device_presets_ceiling_kinds():
     from m110.planning_config import DEVICE_PRESETS
-    for k in ("seestar_s50", "seestar_s30", "seestar_s30_pro"):
+    for k in ("seestar_s50", "seestar_s50_pro", "seestar_s30", "seestar_s30_pro"):
         d = DEVICE_PRESETS[k]
         assert d.start_alt_ceiling_deg == 78.0 and d.ceiling_is_hard
     for k in ("dwarf_3", "dwarf_mini"):

@@ -85,8 +85,8 @@ _PANEL_RE = r"^(?P<base>.+?)[\s_-]+Panel[\s_-]*\d+$"
 
 # A Seestar unit's serial as N.I.N.A. sees it, through the ZWO Alpaca driver:
 # INSTRUME = 'Seestar S50_15e7e390 Telephoto Camera' → 'S50_15e7e390', the key
-# the Seestar app's own TELESCOP gives. (An S30 Pro's spelling is unverified, so it
-# falls through to TELESCOP rather than being guessed.)
+# the Seestar app's own TELESCOP gives. (An S30 Pro's or S50 Pro's spelling is
+# unverified, so it falls through to TELESCOP rather than being guessed.)
 _SEESTAR_SERIAL_RULE = ("INSTRUME", r"\bSeestar\s+(S\d+)_([0-9A-Fa-f]+)\b", "{1}_{2}")
 
 BUILTIN: tuple[CaptureProfile, ...] = (
