@@ -10,6 +10,8 @@ changes a **user** would notice, per release.
 
 ## [Unreleased]
 
+## [1.0.0-beta.3] - 2026-12-17
+
 ### Added
 - **Merge or rename a capture target from the app.** A capture filed under the
   wrong name (the Cat's Eye saved as `C 6` beside your `NGC 6543`, or `M 31`

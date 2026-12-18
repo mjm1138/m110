@@ -13,7 +13,7 @@
 <div class="shell">
   <aside class="side">
     <a class="brand" href="/"><img src="/assets/app-icon.png" alt=""><b>M110</b></a>
-    <div class="vbar"><span class="vtag">v1.0.0-beta.2</span><a href="/docs/">all versions</a></div>
+    <div class="vbar"><span class="vtag">v1.0.0-beta.3</span><a href="/docs/">all versions</a></div>
     <nav><a href="index.html">M110 — User Guide</a>
       <a href="ingest.html">Ingest & the library layout</a>
       <a href="library.html">The library & object metadata</a>
@@ -292,9 +292,14 @@ your finish afterwards.</p>
 <p>The stack is named <code>&lt;object&gt;_wizardstack.fits</code>, and you may get more than one: a
 mono or filtered night produces <strong>one stack per filter</strong>, a mosaic lands as
 <code>&lt;object&gt;_mosaic_wizardstack_&lt;n&gt;f.fits</code>, and combining several nights writes
-<code>&lt;object&gt;_combined_wizardstack.fits</code>. M110 recognises all of them.</p>
+<code>&lt;object&gt;_combined_wizardstack.fits</code>. An HDR stack from several exposure lengths
+is <code>&lt;object&gt;_HDR_wizardstack_&lt;n&gt;f.fits</code>, saved beside each length's own stack. M110
+recognises all of them.</p>
 <p>M110 treats those stacks as the folder's <em>input</em>, so tidying up after a finish never
-archives them. Re-finish as often as you like; the stacks stay put.</p>
+archives them. Re-finish as often as you like; the stacks stay put. The same goes
+for the pictures StackingWizard saves beside a stack: the field map of a mosaic
+(<code>…_field_map.jpg</code>) and the optional frames-deep map (<code>…_depth.png</code>). They are not
+offered as finished images.</p>
 <p>Three things worth knowing:</p>
 <ul>
 <li><strong>Point it at the <code>astrowizard/</code> folder, not <code>siril/</code>.</strong> Its scan is recursive,
@@ -385,7 +390,7 @@ data for every processing run.</p>
   — it's the same file. Treat subs as read-only everywhere.</li>
 </ul>
 <p>Next: <strong><a href="backup.html">Backing up your library →</a></strong></p></article>
-    <p class="foot">M110 v1.0.0-beta.2 · <a href="https://github.com/mjm1138/m110">source</a> · <a href="/docs/">other versions</a></p>
+    <p class="foot">M110 v1.0.0-beta.3 · <a href="https://github.com/mjm1138/m110">source</a> · <a href="/docs/">other versions</a></p>
   </main>
 </div>
 </body>
