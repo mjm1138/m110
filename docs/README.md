@@ -29,7 +29,8 @@ each page links to the next.
 **Install.** Download the build for your platform (macOS · Linux · Windows) and run
 it. The macOS build is **signed & notarized** and opens with no warning. The Windows
 beta installer is **unsigned**, so SmartScreen will warn on first launch — click
-**More info → Run anyway**. The Linux AppImage just needs to be made executable. See
+**More info → Run anyway**. The Linux AppImage just needs to be made executable; pick `x86_64` for a
+PC or `aarch64` for an Arm64 machine such as a Raspberry Pi 5. See
 the download page for the per-platform details.
 
 **First launch.** M110 asks where to keep your library — its **data folder**. The

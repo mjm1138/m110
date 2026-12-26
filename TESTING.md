@@ -1810,6 +1810,8 @@ current Ubuntu LTS or Fedora, on Wayland *and* X11 if you can)
 1. `chmod +x` the AppImage and run it from a file manager double-click and from a
    terminal. If it refuses to start, note whether `libfuse2` was missing (expected and
    documented) or something else (a bug), then retry with `--appimage-extract-and-run`.
+   The Arm64 build (`M110-<version>-aarch64.AppImage`, e.g. a Raspberry Pi 5 on
+   Raspberry Pi OS 13) is worth a row too, but the gate needs only x86_64.
 2. The window opens with the bundled fonts and icons (no tofu, no missing-icon boxes)
    and follows the desktop's light/dark setting.
 

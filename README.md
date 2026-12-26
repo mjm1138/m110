@@ -79,7 +79,9 @@ processing prep (and what M110's use of **hardlinks** means for your files), bac
 Beta builds are on the **[Releases page](https://github.com/mjm1138/m110/releases/latest)**:
 
 - **macOS** — signed & notarized `.dmg` (opens with no warning).
-- **Linux** — `.AppImage` (x86_64; needs `libfuse2`, or run with `--appimage-extract-and-run`).
+- **Linux** — `.AppImage` for x86_64, plus Arm64 (`aarch64`, e.g. a Raspberry Pi 5) from
+  1.0.0-rc.1. Needs `libfuse2`, or run it with `--appimage-extract-and-run`; Arm64 also
+  needs Ubuntu 24.04, Raspberry Pi OS 13 or newer.
 - **Windows** — installer (unsigned for the beta: on first run, **More info → Run anyway**).
 
 Per-OS notes and screenshots are on **[m110.space](https://m110.space)**.

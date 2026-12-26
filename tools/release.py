@@ -389,7 +389,7 @@ def verify(V: dict, args) -> None:
         print("  \033[33m[dry-run]\033[0m gh release view")
         return
     assets = _assets(V["tag"])
-    want = [".dmg", ".AppImage", "setup.exe"]
+    want = [".dmg", "x86_64.AppImage", "aarch64.AppImage", "setup.exe"]
     if args.skip_macos:
         want.remove(".dmg")
     missing = [w for w in want if not any(a.endswith(w) or w in a for a in assets)]

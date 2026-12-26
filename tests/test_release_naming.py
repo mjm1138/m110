@@ -79,3 +79,18 @@ def test_every_builder_names_its_output_by_the_artifact_version():
     # release.yml collects by glob, so it needs no change — but it must stay a glob.
     yml = (ROOT / ".github/workflows/release.yml").read_text()
     assert "dist/M110-*.AppImage" in yml and "dist/M110-*setup.exe" in yml
+
+
+@pytest.mark.parametrize("missing", ["x86_64.AppImage", "aarch64.AppImage"])
+def test_verify_requires_both_linux_architectures(monkeypatch, missing):
+    """Either AppImage alone must not pass for "the Linux build is there"."""
+    names = ["M110-1.0.0-rc.1.dmg", "M110-1.0.0-rc.1-setup.exe",
+             "M110-1.0.0-rc.1-x86_64.AppImage", "M110-1.0.0-rc.1-aarch64.AppImage"]
+    args = type("A", (), {"dry_run": False, "skip_macos": False})()
+    V = release.versions("1.0.0rc1")
+    monkeypatch.setattr(release, "_assets", lambda t: names)
+    release.verify(V, args)
+    monkeypatch.setattr(release, "_assets",
+                        lambda t: [n for n in names if not n.endswith(missing)])
+    with pytest.raises(release.Fail, match=missing):
+        release.verify(V, args)
