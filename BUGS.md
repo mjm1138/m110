@@ -1810,6 +1810,12 @@ is a release blocker for 0.3.0-beta.1 except F8, which is one line.
 
 ## Packaging & release
 
+- [x] **No Arm64 Linux build.** Done 2026-12-26: `release.yml`'s Linux job is a matrix
+  (x86_64 on `ubuntu-22.04`, aarch64 on `ubuntu-24.04-arm`), and each AppImage is
+  started headless before upload. Arm64 stays on 24.04 because PySide6's Arm64 wheels
+  need glibc 2.39 since 6.8.1; on 22.04 pip silently resolves to 6.8.0.x instead of
+  failing. `release.py verify` requires both files.
+
 - [x] **`tools/release.py` macos phase dies if the Mac sleeps during notarization.** ([#246](https://github.com/mjm1138/m110/issues/246))
   v0.2.0-beta.8: the .app notarized, but the DMG's `notarytool submit --wait` was cut
   off by sleep and the DMG was never submitted. **Fixed 2026-12-08:** the whole macos

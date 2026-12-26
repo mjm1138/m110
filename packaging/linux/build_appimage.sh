@@ -28,7 +28,7 @@ if [[ -z "$APPIMAGETOOL" ]]; then
   cat >&2 <<'MSG'
 error: appimagetool not found. Install it once, e.g.:
   wget -O ~/.local/bin/appimagetool \
-    https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+    https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-$(uname -m).AppImage
   chmod +x ~/.local/bin/appimagetool
 then re-run (or pass APPIMAGETOOL=/path/to/appimagetool).
 MSG

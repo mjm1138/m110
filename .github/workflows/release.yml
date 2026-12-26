@@ -1,6 +1,6 @@
-# Build the packaged Linux AppImage + Windows installer on GitHub's free x86_64
-# runners and attach them to a GitHub Release, triggered by a version tag (e.g.
-# `git tag v0.1.0-beta.1 && git push --tags`). Both ship UNSIGNED (per BETA §1), so
+# Build the packaged Linux AppImages (x86_64 + Arm64) and the Windows installer on
+# GitHub's free runners and attach them to a GitHub Release, triggered by a version tag (e.g.
+# `git tag v0.1.0-beta.1 && git push --tags`). All ship UNSIGNED (per BETA §1), so
 # no signing secrets are needed.
 #
 # macOS is built + notarized locally (it needs the Developer ID cert). Adding a
@@ -18,8 +18,20 @@ permissions:
 
 jobs:
   linux:
-    name: Linux AppImage
-    runs-on: ubuntu-22.04    # low glibc floor → the AppImage also runs on newer distros
+    name: Linux AppImage (${{ matrix.arch }})
+    # Each arch builds on the oldest Ubuntu its Qt wheels allow, because the build
+    # host's glibc is the oldest one the AppImage runs on. PySide6's Arm64 wheels
+    # need glibc 2.39 since 6.8.1; on 22.04 pip would silently fall back to 6.8.0
+    # instead of failing, so Arm64 must stay on 24.04.
+    strategy:
+      fail-fast: false       # one arch failing shouldn't hide the other's result
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-22.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -45,16 +57,32 @@ jobs:
       - name: Fetch appimagetool
         run: |
           wget -qO /tmp/appimagetool \
-            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-${{ matrix.arch }}.AppImage
           chmod +x /tmp/appimagetool
       - name: Build AppImage
         env:
           APPIMAGETOOL: /tmp/appimagetool
           APPIMAGE_EXTRACT_AND_RUN: "1"    # run appimagetool without FUSE on the runner
         run: ./packaging/linux/build_appimage.sh
+      # Start the finished AppImage, not just build it: a missing library or data
+      # file only shows in the frozen app. The window must still be up after 60 s
+      # (`timeout` exits 124) with a seeded store, and both helpers must answer.
+      - name: Launch the AppImage headless
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+          QT_QPA_PLATFORM: offscreen
+          M110_DATA_ROOT: ${{ runner.temp }}/m110-smoke
+        run: |
+          app="$(ls "$PWD"/dist/M110-*-${{ matrix.arch }}.AppImage)"
+          rc=0; timeout 60 "$app" || rc=$?
+          test "$rc" -eq 124 || { echo "app exited early (rc=$rc)"; exit 1; }
+          test -f "$M110_DATA_ROOT/.m110_internal_data/.store_version"
+          "$app" --stack --help
+          printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"0"}}}' \
+            | timeout 60 "$app" --mcp | grep -q '"serverInfo"'
       - uses: actions/upload-artifact@v7
         with:
-          name: linux-appimage
+          name: linux-appimage-${{ matrix.arch }}
           path: dist/M110-*.AppImage
           if-no-files-found: error
 
@@ -114,4 +142,4 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --title "M110 $TAG" \
             --prerelease \
-            --notes "Automated packaged builds — Linux AppImage + Windows installer (both **unsigned**: Windows trips SmartScreen → More info → Run anyway; the AppImage needs libfuse2, or run it with \`--appimage-extract-and-run\`). The macOS DMG is built + notarized separately."
+            --notes "Automated packaged builds — Linux AppImages (x86_64 and Arm64/aarch64) + Windows installer (all **unsigned**: Windows trips SmartScreen → More info → Run anyway; the AppImages need libfuse2, or run with \`--appimage-extract-and-run\`). The macOS DMG is built + notarized separately."

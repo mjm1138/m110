@@ -10,6 +10,11 @@ changes a **user** would notice, per release.
 
 ## [Unreleased]
 
+### Added
+- **Linux on Arm64.** Releases now include an AppImage for Arm64 machines such as a
+  Raspberry Pi 5, next to the Intel/AMD one: download the file ending in
+  `aarch64.AppImage`. It needs Ubuntu 24.04, Raspberry Pi OS 13, Debian 13 or newer.
+
 ## [1.0.0-beta.3] - 2026-12-17
 
 ### Added

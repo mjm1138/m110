@@ -24,12 +24,12 @@ chmod +x dist/M110-*.AppImage && ./dist/M110-*.AppImage
 ## Prerequisites
 
 - **Build on Linux** — PyInstaller is not a cross-compiler. Build on the **oldest
-  glibc** you want to support (Ubuntu 22.04 LTS is a good floor); the resulting
+  glibc** you want to support (Ubuntu 22.04 LTS on x86_64, **24.04 on Arm64**, see below); the resulting
   AppImage then runs on that distro *and newer* ones, but not older.
 - **appimagetool**, once (the script won't auto-download it):
   ```bash
   wget -O ~/.local/bin/appimagetool \
-    https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+    https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-$(uname -m).AppImage
   chmod +x ~/.local/bin/appimagetool
   ```
   Or pass `APPIMAGETOOL=/path/to/appimagetool` to the build script.
@@ -49,13 +49,17 @@ chmod +x dist/M110-*.AppImage && ./dist/M110-*.AppImage
   smoke pass proved the code is Linux-clean, but the *packaged* AppImage on a
   mainstream x86_64 distro is the real acceptance test.
 - **Architecture.** The AppImage is named for `uname -m` (`x86_64` on a PC,
-  `aarch64` on a Pi). Build once per arch you want to ship.
+  `aarch64` on Arm64). Releases ship both. **Arm64 needs glibc 2.39** (Ubuntu
+  24.04, Raspberry Pi OS 13 "trixie", Debian 13 or newer): PySide6's Arm64 wheels
+  have required it since 6.8.1. Building on an older host doesn't fail, it
+  silently picks PySide6 6.8.0, so don't lower that runner.
 - **First launch** writes the data store to `~/Documents/M110` (or `$M110_DATA_ROOT`),
   same as every platform.
 
 ## CI
 
 Built automatically by `.github/workflows/release.yml` on a version tag
-(`ubuntu-22.04` runner) and attached to the GitHub Release — no local x86_64 host
-needed to *produce* the artifact. Use a local build for the §2 interactive
+(`ubuntu-22.04` for x86_64, `ubuntu-24.04-arm` for Arm64), started once headless on
+each, and attached to the GitHub Release — no local Linux host needed to *produce*
+the artifacts. Use a local build for the §2 interactive
 acceptance test (X11 + Wayland).

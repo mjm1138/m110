@@ -6,7 +6,7 @@ Build on a Linux host from the repo root:
     pyinstaller packaging/linux/M110.spec --noconfirm
 
 Produces `dist/M110/` (a self-contained directory: launcher + bundled Python/Qt).
-`build_appimage.sh` wraps that into `M110-<version>-x86_64.AppImage`, `<version>`
+`build_appimage.sh` wraps that into `M110-<version>-<arch>.AppImage`, `<version>`
 being the full release version (`0.3.0-beta.6`; `packaging/common/artifact_version.py`).
 
 NOTE: PyInstaller is not a cross-compiler — a Linux build must run on Linux

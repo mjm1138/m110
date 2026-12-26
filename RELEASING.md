@@ -9,9 +9,9 @@ stitches them into one checklist.
 
 Releases are **hybrid**:
 
-- **Linux (AppImage) + Windows (installer)** build **automatically in CI** on a
+- **Linux (AppImage, x86_64 and Arm64) + Windows (installer)** build **automatically in CI** on a
   version tag ([`.github/workflows/release.yml`](.github/workflows/release.yml)) and
-  are attached to a **prerelease GitHub Release**. Both ship **unsigned** for the beta.
+  are attached to a **prerelease GitHub Release**. All ship **unsigned** for the beta.
 - **macOS (.dmg)** is built + **signed + notarized locally** — it needs your Apple
   **Developer ID** certificate, which is *not* in CI — and then **uploaded by hand** to
   that same Release.
@@ -157,8 +157,8 @@ git tag v0.1.0-beta.1
 git push github v0.1.0-beta.1     # `github` = whichever remote points at the GitHub repo
 ```
 
-CI (`release.yml`) builds the AppImage + Windows `setup.exe` and publishes a
-**prerelease** GitHub Release named `M110 v0.1.0-beta.1` with both attached. Watch it:
+CI (`release.yml`) builds both AppImages + the Windows `setup.exe` and publishes a
+**prerelease** GitHub Release named `M110 v0.1.0-beta.1` with all three attached. Watch it:
 
 ```bash
 gh run watch          # or: gh run list --workflow release.yml
@@ -209,11 +209,11 @@ gh release upload v0.1.0-beta.1 dist/M110-0.1.0-beta.1.dmg --clobber
 
 ## 3. Verify
 
-> Partly scripted: `tools/release.py` phase `verify` asserts the three assets exist.
+> Partly scripted: `tools/release.py` phase `verify` asserts the four assets exist.
 > The Gatekeeper check needs a **human on a Mac without the dev cert**.
 
-- The Release page shows **three assets**: the `.dmg`, the `.AppImage`, and the
-  Windows `-setup.exe`.
+- The Release page shows **four assets**: the `.dmg`, the `x86_64` and `aarch64`
+  `.AppImage`s, and the Windows `-setup.exe`.
 - The **DMG opens Gatekeeper-clean** on a fresh Mac (no "unidentified developer"
   prompt) — ideally test on a machine without your dev cert.
 - The **AppImage** needs `libfuse2` (or run with `--appimage-extract-and-run`); the
