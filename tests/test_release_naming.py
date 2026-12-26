@@ -84,6 +84,7 @@ def test_every_builder_names_its_output_by_the_artifact_version():
 @pytest.mark.parametrize("missing", ["x86_64.AppImage", "aarch64.AppImage"])
 def test_verify_requires_both_linux_architectures(monkeypatch, missing):
     """Either AppImage alone must not pass for "the Linux build is there"."""
+    import release
     names = ["M110-1.0.0-rc.1.dmg", "M110-1.0.0-rc.1-setup.exe",
              "M110-1.0.0-rc.1-x86_64.AppImage", "M110-1.0.0-rc.1-aarch64.AppImage"]
     args = type("A", (), {"dry_run": False, "skip_macos": False})()
