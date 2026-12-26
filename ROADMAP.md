@@ -27,6 +27,7 @@ catalog, track, ingest, and process-prep a smart-telescope deep-sky collection.
 | 4 | **In-app assistant** (bring-your-own LLM) — MCP server over a read-only tool registry | ✅ M0 shipped *(M1 in-app transport + safe-writes open [↓](#4--in-app-assistant-bring-your-own-llm--m0-shipped))* | [`DONE.md`](DONE.md) |
 | 14 | **AstroWizard support** — a second processing workflow: hand a stack off, launch, import the finish back | 🔶 14a + 14b shipped (send-stack, and import the finish back); 14c open [↓](#14--astrowizard-support) | [`DONE.md`](DONE.md), [↓](#14--astrowizard-support) |
 | 15 | **Process with me** — guided Siril post-processing: the agent runs every deterministic step in the sandbox, the user does the judgment steps in the GUI | ⬜ open — brief written 2026-10-14; needs the processing-model decision first | [↓](#15--process-with-me-guided-siril-post-processing) |
+| 16 | **Share / export object** — roll selected objects up into one archive, for an iPad or another M110 | ⬜ open — requested 2026-12-26; archive format to be decided | [↓](#16--share--export-object) |
 | 2 | **Plan-file generation** (SSC / NINA device schedules) | ⬜ open *(2a N.I.N.A. template design drafted)* | [↓](#2--plan-file-generation-device-schedules) |
 | 11 | **Lights Table** (bulk sub inspection/culling) | 🔶 the `rejected/` exclusion tier shipped (#110); the view is open [↓](#11--lights-table) | [↓](#11--lights-table) |
 | 12 | **Sky map** (uranometria integration — Library Map view + publish page) | 🔶 12a/12b shipped — Library **Map** view + goal progress; 12c–12e open [↓](#12--sky-map-uranometria-integration) | [`DONE.md`](DONE.md) |
@@ -134,7 +135,7 @@ issue labelled `1.0-blocker` in the [`1.0.0-rc.1` milestone](https://github.com/
 
 ### Explicitly not 1.0
 
-Items **2, 9, 11, 12c–e, 13, 15**, assistant **M1/M2**, the N-destination backup list,
+Items **2, 9, 11, 12c–e, 13, 15, 16**, assistant **M1/M2**, the N-destination backup list,
 publishing targets beyond GitHub Pages, **#18**, **#21** refinements and **#45**
 guidance all land in 1.x. None is a promise 1.0 makes.
 
@@ -1312,6 +1313,44 @@ refresh; possibly Astrobin/forum exports.
   scoped `PublishOptions`), so different data can go to different targets, and lift
   the publish dialog into a managed pane (destinations list + batch image export +
   publish history). Deferred as a separate, larger change.
+
+### 16 — Share / export object
+
+*Requested by Mike, 2026-12-26.* Select one or more objects and have the app roll
+them up into a single archive, to copy to iCloud for use on an iPad or to import
+into another instance of M110.
+
+**What the archive holds** (configurable per export):
+- lights
+- calibration frames
+- finished images
+- archived stacks and intermediates
+- optionally, a **`.json` metadata file** that another M110 uses to populate its
+  metadata fields: whatever the store holds that can't be derived from the files in
+  the archive.
+
+**To decide**
+- **The archive format.** It has to open on an iPad as well as in M110, and lights
+  make it large.
+- **What goes in the metadata file.** Candidates from [`DATA_MODEL.md`](DATA_MODEL.md):
+  the `library.toml` entry, the journal (notes, captions, hero and curation choices),
+  integration goals, pins, and the names given to telescopes. Decide what a journal
+  marked `private: true` does on export.
+- **What import does when the object already exists** in the receiving store: merge or
+  keep its own metadata.
+
+**Starting points in the code**
+- Objects and capture targets are many-to-many, so exporting an object means resolving
+  its targets; a mosaic or shared field can bring in frames of other objects.
+- Calibration can be the target's own frames or matched masters in the device library
+  (`Calibration/<device>/`); the export needs to gather both.
+- `ingest.py` already imports store-shaped folders (lights, calibration, stacks,
+  finished), but skips the workflow sandboxes, where archived runs live, and reads no
+  metadata file. Both would be new, and go through the usual preview-then-confirm.
+
+Related: the Sharing / Export arc in
+[item 8](#8--publishing-remaining-targets), which covers single images and
+published sites rather than an object's data.
 
 ### 5 — Catalog growth
 
